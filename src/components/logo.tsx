@@ -23,15 +23,7 @@ export function LogoWordmark({ className }: { className?: string }) {
   );
 }
 
-/** Logo + nome do produto. */
+/** Logo do menu lateral. */
 export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
-  return (
-    <div className="flex flex-col items-start gap-1.5">
-      <LogoWordmark className={size === "lg" ? "h-10" : "h-6"} />
-      <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-brand-soft">
-        <span className="h-2 w-2 rounded-full bg-brand" />
-        Análise Médica
-      </span>
-    </div>
-  );
+  return <LogoWordmark className={size === "lg" ? "h-10" : "h-7"} />;
 }
