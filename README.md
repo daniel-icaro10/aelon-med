@@ -44,7 +44,16 @@ Para criar só o admin, sem dados de demonstração: `SEED_DEMO=0 npm run db:see
 3. Ao concluir, o resultado (valores, faixas de referência, situação, valor anterior, tendência, pontos de atenção, evolução, conclusão) é salvo e vira um **rascunho de relatório**.
 4. O profissional revisa o texto, finaliza e exporta o PDF. Relatórios finalizados podem ser reabertos.
 
-## Produção
+## Deploy no Render
+O `render.yaml` cria tudo: PostgreSQL, serviço web (plano Starter) e um disco de 10 GB para os exames.
+1. No Render: **New › Blueprint** e escolha este repositório.
+2. Informe `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` (login do primeiro administrador). `APP_SECRET` é gerado sozinho.
+3. Clique em **Apply**. A cada deploy o Render aplica as migrações e garante o admin (sem dados de demonstração).
+4. O endereço fica no topo da página do serviço (ex.: `https://aelon-med.onrender.com`). Entre com o admin e cadastre a chave da Manus em **Integração IA**.
+
+Disco permanente e pré-deploy só existem em planos pagos. Não apague nem regenere o `APP_SECRET` depois de salvar a chave da Manus.
+
+## Produção (outros provedores)
 - `npm run build && npm start` atrás de um proxy HTTPS (o cookie de sessão é `secure` em produção).
 - `DATABASE_URL` para o Postgres gerenciado; `npm run db:migrate` a cada deploy.
 - `UPLOAD_DIR` precisa ser um disco persistente com backup (os exames ficam lá).

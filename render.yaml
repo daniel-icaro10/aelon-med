@@ -1,0 +1,46 @@
+# Blueprint do Render: Dashboard › New › Blueprint › escolha este repositório.
+# Cria o banco PostgreSQL, o serviço web e o disco permanente dos exames.
+databases:
+  - name: aelon-med-db
+    databaseName: aelon
+    user: aelon
+    plan: basic-256mb
+    region: virginia
+    postgresMajorVersion: "17"
+
+services:
+  - type: web
+    name: aelon-med
+    runtime: node
+    # Disco permanente e comando de pré-deploy exigem plano pago.
+    plan: starter
+    region: virginia
+    buildCommand: npm ci && npm run build
+    # Roda a cada deploy, antes de o novo código entrar no ar:
+    # aplica as migrações e garante o usuário administrador (sem dados de demonstração).
+    preDeployCommand: npx prisma migrate deploy && npx prisma db seed
+    startCommand: npm start
+    healthCheckPath: /login
+    disk:
+      name: aelon-uploads
+      mountPath: /var/data
+      sizeGB: 10
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: aelon-med-db
+          property: connectionString
+      # Criptografa a chave da Manus salva no banco. Gerado uma vez; não troque depois.
+      - key: APP_SECRET
+        generateValue: true
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: SEED_DEMO
+        value: "0"
+      # Pedidos na criação do Blueprint: login do primeiro administrador.
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
