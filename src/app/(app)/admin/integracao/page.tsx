@@ -4,7 +4,7 @@ import { AGENT_PROFILES, getManusConfig, maskKey } from "@/lib/settings";
 import { PageHeader } from "@/components/ui";
 import { IntegrationForm } from "./integration-form";
 
-export const metadata = { title: "Integração IA" };
+export const metadata = { title: "Integração" };
 
 export default async function IntegrationPage() {
   await requireAdmin();
@@ -13,7 +13,7 @@ export default async function IntegrationPage() {
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
   return (
     <>
-      <PageHeader title="Integração com a IA (Manus)" subtitle="Configure a conta Manus que faz a leitura dos exames e gera as análises." />
+      <PageHeader title="Integração com a Manus" subtitle="Configure a conta Manus que faz a leitura dos exames e gera as análises." />
       <IntegrationForm
         maskedKey={maskKey(cfg.apiKey)}
         baseUrl={cfg.baseUrl}

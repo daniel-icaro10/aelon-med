@@ -66,7 +66,7 @@ export function IntegrationForm(p: Props) {
             <p className="mt-1 text-xs text-muted">Altere apenas se a Manus indicar outro endereço.</p>
           </div>
           <div className="lg:col-span-2">
-            <label className="label">Instruções adicionais para a IA</label>
+            <label className="label">Instruções adicionais para a análise</label>
             <textarea name="instructions" rows={5} defaultValue={p.instructions} className="input"
               placeholder="Ex.: Destaque sempre função renal em pacientes acima de 60 anos. Use linguagem técnica para médicos cardiologistas." />
             <p className="mt-1 text-xs text-muted">Enviadas em toda análise, junto com as regras padrão do sistema.</p>
@@ -77,7 +77,7 @@ export function IntegrationForm(p: Props) {
       {p.webhookUrl && (
         <section className="card p-5 sm:p-6">
           <h2 className="text-sm font-semibold">Webhook (opcional)</h2>
-          <p className="mt-0.5 text-sm text-muted">Cadastre esta URL em manus.im › Configurações › Desenvolvedores › Webhooks para que o resultado chegue assim que a IA terminar, mesmo sem ninguém com a tela aberta. Sem webhook, o sistema consulta a Manus periodicamente.</p>
+          <p className="mt-0.5 text-sm text-muted">Cadastre esta URL em manus.im › Configurações › Desenvolvedores › Webhooks para que o resultado chegue assim que a análise terminar, mesmo sem ninguém com a tela aberta. Sem webhook, o sistema consulta a Manus periodicamente.</p>
           <div className="mt-3 flex gap-2">
             <input readOnly value={p.webhookUrl} className="input font-mono text-xs" />
             <button type="button" className="btn-secondary" onClick={() => { navigator.clipboard.writeText(p.webhookUrl!); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>

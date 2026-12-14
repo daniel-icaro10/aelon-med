@@ -10,7 +10,7 @@ let logo: Buffer | null = null;
 try { logo = readFileSync(path.join(/* turbopackIgnore: true */ process.cwd(), "public", "aelon-branco.png")); } catch { logo = null; }
 
 type Input = {
-  report: { title: string; summary: string; findings: string; attention: string; evolution: string; conclusion: string; status: "DRAFT" | "FINAL"; finalizedAt: Date | null; finalizedBy: string | null; createdAt: Date };
+  report: { title: string; summary: string; findings: string; attention: string; evolution: string; conclusion: string; conduct: string; status: "DRAFT" | "FINAL"; finalizedAt: Date | null; finalizedBy: string | null; createdAt: Date };
   patient: { name: string; document: string | null; birthDate: Date | null; sex: string | null };
   exams: { id: string; type: string; performedAt: Date }[];
   result: AnalysisResult | null;
@@ -105,6 +105,7 @@ export function renderReportPdf({ report, patient, exams, result }: Input): Prom
   section("Pontos de atenção", report.attention);
   section("Evolução no tempo", report.evolution);
   section("Conclusão", report.conclusion);
+  section("Conduta Aelon", report.conduct);
 
   // Rodapé em todas as páginas
   const range = doc.bufferedPageRange();
@@ -113,7 +114,7 @@ export function renderReportPdf({ report, patient, exams, result }: Input): Prom
     const y = doc.page.height - 40;
     doc.page.margins.bottom = 0;
     doc.fillColor(MUTED).font("Helvetica").fontSize(7.5)
-      .text("Relatório técnico gerado com apoio de inteligência artificial. Não substitui a avaliação do profissional responsável.", 56, y, { width: W - 60, lineBreak: false })
+      .text("Relatório técnico. Não substitui a avaliação do profissional responsável.", 56, y, { width: W - 60, lineBreak: false })
       .text(`${i + 1}/${range.count}`, 56 + W - 50, y, { width: 50, align: "right", lineBreak: false });
   }
   doc.end();

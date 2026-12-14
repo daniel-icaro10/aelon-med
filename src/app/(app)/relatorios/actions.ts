@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 
 export type ReportFormState = { error?: string; saved?: number };
 
-const FIELDS = ["title", "summary", "findings", "attention", "evolution", "conclusion"] as const;
+const FIELDS = ["title", "summary", "findings", "attention", "evolution", "conclusion", "conduct"] as const;
 
 export async function saveReport(_: ReportFormState, fd: FormData): Promise<ReportFormState> {
   const user = await requireUser();

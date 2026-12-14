@@ -7,14 +7,14 @@ type Exam = { id: string; type: string; date: string; fileName: string; analyzed
 
 export function NewAnalysisForm({ patientId, exams }: { patientId: string; exams: Exam[] }) {
   const [state, action, pending] = useActionState<NewAnalysisState, FormData>(requestAnalysis, {});
-  const [selected, setSelected] = useState<string[]>(exams.map((e) => e.id));
+  const [selected, setSelected] = useState<string[]>([]);
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   return (
     <form action={action}>
       <input type="hidden" name="patientId" value={patientId} />
       <div className="card overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-          <h2 className="text-sm font-semibold">Exames que serão analisados</h2>
+          <h2 className="text-sm font-semibold">Selecione os exames para analisar e comparar</h2>
           <button type="button" className="text-sm font-medium text-brand hover:underline"
             onClick={() => setSelected(selected.length === exams.length ? [] : exams.map((e) => e.id))}>
             {selected.length === exams.length ? "Desmarcar todos" : "Marcar todos"}
@@ -35,7 +35,7 @@ export function NewAnalysisForm({ patientId, exams }: { patientId: string; exams
           ))}
         </ul>
       </div>
-      <p className="mt-3 text-xs text-muted">Inclua exames de datas diferentes para a IA comparar a evolução. Os valores de análises anteriores deste paciente também são enviados como histórico.</p>
+      <p className="mt-3 text-xs text-muted">Selecione os exames que deseja comparar. Inclua datas diferentes para ver a evolução. Os valores de análises anteriores deste paciente também são enviados como histórico.</p>
       {state.error && <p className="mt-4 rounded-lg bg-danger/10 px-4 py-3 text-sm text-danger">{state.error}</p>}
       <div className="mt-5 flex justify-end">
         <button className="btn-primary" disabled={pending || selected.length === 0}>

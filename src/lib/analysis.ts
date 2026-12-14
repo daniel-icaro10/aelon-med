@@ -56,6 +56,7 @@ export const RESULT_SCHEMA = obj({
   },
   evolution: str("Evolução no tempo comparando com exames e análises anteriores; diga explicitamente se não houver histórico."),
   conclusion: str("Síntese final técnica para apoio à avaliação do profissional responsável."),
+  conduct: str("Sugestão de conduta para o profissional revisar: orientações, exames complementares, encaminhamentos e periodicidade de acompanhamento. Não indique medicamentos nem doses."),
 });
 
 function buildPrompt(args: {
@@ -75,13 +76,14 @@ function buildPrompt(args: {
     "- Compare com os valores anteriores do mesmo paciente informados em HISTÓRICO e com os exames anexados de datas diferentes.",
     "- Não invente valores. Se um arquivo estiver ilegível, diga isso na interpretação do exame.",
     "- O texto apoia a avaliação de um profissional de saúde: seja técnico e objetivo, não prescreva tratamento e não feche diagnóstico.",
+    "- Em 'conduct', sugira a conduta como rascunho para o profissional revisar (orientações, exames complementares, encaminhamentos, acompanhamento), sem indicar medicamentos ou doses.",
     "- Não faça perguntas: conclua a tarefa com as informações disponíveis.",
     "",
     "PACIENTE",
     `Nome: ${patient.name}`,
     `Sexo: ${patient.sex ?? "não informado"}`,
     `Idade: ${age(patient.birthDate) ?? "não informada"}${patient.birthDate ? ` (nascimento ${formatDate(patient.birthDate)})` : ""}`,
-    `Histórico clínico: ${inlineItems(patient.medicalHistory) || "não informado"}`,
+    `Histórico clínico: ${patient.medicalHistory?.replace(/\s*\n+\s*/g, " | ") || "não informado"}`,
     `Medicações em uso: ${inlineItems(patient.medications) || "não informado"}`,
     `Alergias: ${inlineItems(patient.allergies) || "não informado"}`,
     `Observações: ${patient.notes ?? "—"}`,
@@ -106,7 +108,7 @@ const loadPatient = (id: string) => db.patient.findUniqueOrThrow({ where: { id }
 
 export async function createAnalysis(patientId: string, examIds: string[], userId: string) {
   if (!examIds.length) throw new Error("Selecione ao menos um exame.");
-  const exams = await db.exam.findMany({ where: { id: { in: examIds }, patientId } });
+  const exams = await db.exam.findMany({ where: { id: { in: examIds }, patientId, category: "EXAM" } });
   if (exams.length !== examIds.length) throw new Error("Exame inválido para este paciente.");
   return db.analysis.create({
     data: {
@@ -126,7 +128,7 @@ export async function startAnalysis(analysisId: string) {
     include: { exams: { include: { exam: true } } },
   });
   try {
-    if (!cfg.apiKey) throw new Error("A integração com a Manus não está configurada. Um administrador deve cadastrar a chave em Administração › Integração IA.");
+    if (!cfg.apiKey) throw new Error("A integração com a Manus não está configurada. Um administrador deve cadastrar a chave em Administração › Integração.");
     const conn = { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl };
     const patient = await loadPatient(analysis.patientId);
     const exams = analysis.exams.map((x) => x.exam).sort((a, b) => a.performedAt.getTime() - b.performedAt.getTime());
@@ -186,10 +188,10 @@ export async function syncAnalysis(analysisId: string) {
     const structured = events.find((e) => e.type === "structured_output_result")?.structured_output_result;
     if (task.status === "waiting" && !structured) {
       const ask = events.find((e) => e.type === "assistant_message")?.assistant_message?.content;
-      return fail(analysisId, `A IA pediu mais informações em vez de concluir: ${ask ?? "(sem detalhes)"}. Abra a tarefa na Manus ou refaça a análise.`);
+      return fail(analysisId, `A análise pediu mais informações em vez de concluir: ${ask ?? "(sem detalhes)"}. Abra a tarefa na Manus ou refaça a análise.`);
     }
     if (!structured) return "RUNNING"; // resultado estruturado ainda não publicado
-    if (!structured.success) return fail(analysisId, structured.error || "A IA não conseguiu gerar o resultado estruturado.");
+    if (!structured.success) return fail(analysisId, structured.error || "A análise não conseguiu gerar o resultado estruturado.");
     await completeAnalysis(analysisId, structured.value as AnalysisResult);
     return "COMPLETED";
   } catch (e) {
@@ -234,5 +236,6 @@ export function buildReportText(r: AnalysisResult, examOf: (id: string) => { typ
     attention: r.attentionPoints.length ? r.attentionPoints.map((p) => `• [${sev[p.severity]}] ${p.title}: ${p.detail}`).join("\n") : "Nenhum ponto de atenção identificado.",
     evolution: r.evolution,
     conclusion: r.conclusion,
+    conduct: r.conduct ?? "",
   };
 }

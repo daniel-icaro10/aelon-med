@@ -12,7 +12,7 @@ export default async function UsersPage() {
   const users = await db.user.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] });
   return (
     <>
-      <PageHeader title="Usuários" subtitle="Quem pode acessar o sistema. Administradores também gerenciam usuários e a integração com a IA." />
+      <PageHeader title="Usuários" subtitle="Quem pode acessar o sistema. Administradores também gerenciam usuários e a integração." />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2" title={`Usuários cadastrados (${users.length})`} bodyClassName="p-0">
           <ul className="divide-y divide-line">

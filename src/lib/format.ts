@@ -48,3 +48,13 @@ export function str(v: FormDataEntryValue | null) {
   const s = typeof v === "string" ? v.trim() : "";
   return s.length ? s : null;
 }
+
+export const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+/** "Março de 2026" para uma data de calendário (guardada em UTC) ou um texto AAAA-MM[-DD]. */
+export function monthLabel(d: Date | string | null | undefined) {
+  if (!d) return "—";
+  const date = typeof d === "string" ? new Date(`${d.slice(0, 7)}-01T12:00:00Z`) : d;
+  if (isNaN(date.getTime())) return "—";
+  return `${MONTHS[date.getUTCMonth()]} de ${date.getUTCFullYear()}`;
+}

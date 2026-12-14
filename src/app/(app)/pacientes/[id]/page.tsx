@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BrainCircuit, Eye, FileImage, FileText, Pencil, Trash2 } from "lucide-react";
+import { BrainCircuit, FileDown, Pencil, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
-import { age, formatBytes, formatCpf, formatDate, formatDateTime } from "@/lib/format";
+import { age, formatCpf, formatDate, formatDateTime } from "@/lib/format";
 import { AnalysisBadge, Card, DefinitionList, EmptyState, PageHeader, ReportBadge } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ExamUpload } from "./exam-upload";
-import { deleteExam } from "./exam-actions";
+import { MonthlyFiles, type MonthlyItem } from "./monthly-files";
 import { deletePatient } from "../actions";
 import { splitItems } from "@/lib/list-items";
 
@@ -21,6 +21,12 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
   });
   if (!p) notFound();
   const years = age(p.birthDate);
+  const toItem = (e: (typeof p.exams)[number]): MonthlyItem => ({
+    id: e.id, type: e.type, date: e.performedAt.toISOString(), fileName: e.fileName, sizeBytes: e.sizeBytes,
+    mimeType: e.mimeType, notes: e.notes, analyzed: e._count.analyses > 0,
+  });
+  const exams = p.exams.filter((e) => e.category === "EXAM").map(toItem);
+  const whoop = p.exams.filter((e) => e.category === "WHOOP").map(toItem);
 
   return (
     <>
@@ -38,37 +44,24 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card title={`Exames (${p.exams.length})`} actions={<ExamUpload patientId={p.id} />} bodyClassName="p-0">
-            {p.exams.length === 0 ? (
-              <EmptyState icon={<FileText className="h-5 w-5" />} title="Nenhum exame anexado" text="Anexe laudos em PDF ou imagens (JPG/PNG) para análise." />
-            ) : (
-              <ul className="divide-y divide-line">
-                {p.exams.map((e) => (
-                  <li key={e.id} className="flex items-center gap-3 px-5 py-3.5">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted">
-                      {e.mimeType === "application/pdf" ? <FileText className="h-5 w-5" /> : <FileImage className="h-5 w-5" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <Link href={`/exames/${e.id}`} className="block truncate text-sm font-medium hover:text-brand">{e.type}</Link>
-                      <p className="truncate text-xs text-muted">Realizado em {formatDate(e.performedAt)} · {e.fileName} · {formatBytes(e.sizeBytes)}</p>
-                      {e.notes && <p className="mt-0.5 truncate text-xs text-muted">{e.notes}</p>}
-                    </div>
-                    {e._count.analyses > 0 && <span className="hidden text-xs text-brand sm:inline">Analisado</span>}
-                    <Link href={`/exames/${e.id}`} className="btn-ghost px-2" title="Visualizar"><Eye className="h-4 w-4" /></Link>
-                    <form action={deleteExam}>
-                      <input type="hidden" name="id" value={e.id} />
-                      <ConfirmButton message="Excluir este exame e seu arquivo?" className="btn-ghost px-2 hover:text-danger" title="Excluir"><Trash2 className="h-4 w-4" /></ConfirmButton>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <Card title={`Exames (${exams.length})`} bodyClassName="p-0"
+            actions={
+              <div className="flex flex-wrap justify-end gap-2">
+                {exams.length > 0 && <a href={`/api/patients/${p.id}/planilha`} className="btn-secondary"><FileDown className="h-4 w-4" />Exportar planilha</a>}
+                <ExamUpload patientId={p.id} />
+              </div>
+            }>
+            <MonthlyFiles items={exams} emptyTitle="Nenhum exame neste período" emptyText="Anexe laudos em PDF ou imagens (JPG/PNG) para análise." />
+          </Card>
+
+          <Card title={`WHOOP (${whoop.length})`} actions={<ExamUpload patientId={p.id} category="WHOOP" />} bodyClassName="p-0">
+            <MonthlyFiles items={whoop} showDate={false} emptyTitle="Nenhum dado do WHOOP neste período" emptyText="Anexe todo mês a exportação do WHOOP (CSV, PDF ou imagem)." />
           </Card>
 
           <Card title={`Análises e relatórios (${p.analyses.length})`} bodyClassName="p-0">
             {p.analyses.length === 0 ? (
-              <EmptyState icon={<BrainCircuit className="h-5 w-5" />} title="Nenhuma análise" text="Após anexar exames, clique em Nova análise para que a IA gere o relatório."
-                action={p.exams.length > 0 && <Link href={`/analises/nova?paciente=${p.id}`} className="btn-primary">Nova análise</Link>} />
+              <EmptyState icon={<BrainCircuit className="h-5 w-5" />} title="Nenhuma análise" text="Após anexar exames, clique em Nova análise para gerar o relatório."
+                action={exams.length > 0 && <Link href={`/analises/nova?paciente=${p.id}`} className="btn-primary">Nova análise</Link>} />
             ) : (
               <ul className="divide-y divide-line">
                 {p.analyses.map((a) => (
@@ -101,7 +94,11 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
           </Card>
           <Card title="Informações clínicas">
             <div className="space-y-4">
-              {([["Histórico clínico", p.medicalHistory], ["Medicações em uso", p.medications], ["Alergias", p.allergies]] as const).map(([k, v]) => {
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted">Histórico clínico</p>
+                <p className="mt-0.5 whitespace-pre-line break-words text-sm">{p.medicalHistory || "—"}</p>
+              </div>
+              {([["Medicações em uso", p.medications], ["Alergias", p.allergies]] as const).map(([k, v]) => {
                 const items = splitItems(v);
                 return (
                   <div key={k}>

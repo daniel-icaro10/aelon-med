@@ -13,15 +13,15 @@ export default async function NewAnalysisPage({ searchParams }: { searchParams: 
   const { paciente } = await searchParams;
   if (!paciente) notFound();
   const [p, cfg, user] = await Promise.all([
-    db.patient.findUnique({ where: { id: paciente }, include: { exams: { orderBy: { performedAt: "desc" }, include: { _count: { select: { analyses: true } } } } } }),
+    db.patient.findUnique({ where: { id: paciente }, include: { exams: { where: { category: "EXAM" }, orderBy: { performedAt: "desc" }, include: { _count: { select: { analyses: true } } } } } }),
     getManusConfig(),
     getCurrentUser(),
   ]);
   if (!p) notFound();
   return (
     <>
-      <PageHeader back={{ href: `/pacientes/${p.id}`, label: p.name }} title="Nova análise por IA"
-        subtitle="A IA lê os exames selecionados e os dados clínicos do paciente e gera um relatório técnico para revisão." />
+      <PageHeader back={{ href: `/pacientes/${p.id}`, label: p.name }} title="Nova análise"
+        subtitle="Os exames selecionados e os dados clínicos do paciente são lidos e viram um relatório técnico para revisão." />
       {!cfg.apiKey && (
         <div className="mb-4">
           <Alert tone="amber">

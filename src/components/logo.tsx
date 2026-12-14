@@ -11,13 +11,13 @@ export function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
   );
 }
 
-/** Logo oficial: o PNG branco usado como máscara e pintado na cor da marca (900×215). */
+/** Logo oficial: o PNG branco usado como máscara e pintado de preto (900×215). */
 export function LogoWordmark({ className }: { className?: string }) {
   return (
     <span
       role="img"
       aria-label="AELON"
-      className={clsx("block aspect-[900/215] bg-brand", className)}
+      className={clsx("block aspect-[900/215] bg-black", className)}
       style={{ mask: "url(/aelon-branco.png) center / contain no-repeat", WebkitMask: "url(/aelon-branco.png) center / contain no-repeat" }}
     />
   );

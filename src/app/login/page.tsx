@@ -14,7 +14,7 @@ export default async function LoginPage() {
       <div className="w-full max-w-[400px]">
         <div className="flex justify-center"><LogoWordmark className="h-12" /></div>
         <h1 className="sr-only">Aelon Análise Médica</h1>
-        <p className="mb-7 mt-5 text-center text-muted">Pacientes, exames e relatórios técnicos com apoio de IA</p>
+        <p className="mb-7 mt-5 text-center text-muted">Pacientes, exames e relatórios técnicos</p>
         <LoginForm />
         <p className="mt-8 text-center text-xs text-muted">Acesso restrito a usuários cadastrados.</p>
       </div>

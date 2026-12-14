@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Aelon Análise Médica", template: "%s · Aelon Análise Médica" },
-  description: "Cadastro de pacientes, exames e análise técnica por inteligência artificial.",
+  description: "Cadastro de pacientes, exames e análise técnica de exames.",
 };
 
 export const viewport: Viewport = { themeColor: "#ffffff" };

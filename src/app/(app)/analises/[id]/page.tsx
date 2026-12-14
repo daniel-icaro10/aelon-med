@@ -23,7 +23,7 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
   return (
     <>
       <AnalysisPoller id={a.id} status={a.status} />
-      <PageHeader back={{ href: `/pacientes/${a.patient.id}`, label: a.patient.name }} title="Análise por IA"
+      <PageHeader back={{ href: `/pacientes/${a.patient.id}`, label: a.patient.name }} title="Análise"
         subtitle={`Solicitada em ${formatDateTime(a.createdAt)}${a.createdBy ? ` por ${a.createdBy.name}` : ""}`}
         actions={<AnalysisBadge status={a.status} />} />
 
@@ -35,7 +35,7 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
                 <div className="absolute inset-0 animate-ping rounded-full bg-brand/30 opacity-60" />
                 <div className="relative rounded-full bg-brand/10 p-4 text-brand"><Loader2 className="h-7 w-7 animate-spin" /></div>
               </div>
-              <h2 className="text-lg font-semibold">{a.status === "PENDING" ? "Enviando exames para a IA…" : "A IA está analisando os exames"}</h2>
+              <h2 className="text-lg font-semibold">{a.status === "PENDING" ? "Enviando exames para análise…" : "Os exames estão sendo analisados"}</h2>
               <p className="mt-2 max-w-md text-sm text-muted">
                 A leitura costuma levar alguns minutos, conforme a quantidade de arquivos. Você pode sair desta tela: o relatório fica disponível no histórico de análises assim que terminar.
               </p>

@@ -4,7 +4,7 @@ import { CheckCircle2, Save } from "lucide-react";
 import { saveReport, type ReportFormState } from "../actions";
 import { submitKeepingValues } from "@/lib/form";
 
-type R = { id: string; title: string; summary: string; findings: string; attention: string; evolution: string; conclusion: string };
+type R = { id: string; title: string; summary: string; findings: string; attention: string; evolution: string; conclusion: string; conduct: string };
 
 const SECTIONS: { name: keyof R; label: string; rows: number; hint?: string }[] = [
   { name: "summary", label: "Resumo dos dados", rows: 5 },
@@ -12,6 +12,7 @@ const SECTIONS: { name: keyof R; label: string; rows: number; hint?: string }[] 
   { name: "attention", label: "Pontos de atenção", rows: 6 },
   { name: "evolution", label: "Evolução no tempo", rows: 5 },
   { name: "conclusion", label: "Conclusão", rows: 4 },
+  { name: "conduct", label: "Conduta Aelon", rows: 6, hint: "Sugestão gerada na análise. Revise e complete com a conduta definida pelo profissional." },
 ];
 
 export function ReportEditor({ report }: { report: R }) {
@@ -20,13 +21,14 @@ export function ReportEditor({ report }: { report: R }) {
     <form onSubmit={submitKeepingValues(action)} className="card p-5 sm:p-6">
       <input type="hidden" name="id" value={report.id} />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warn/10 px-4 py-2.5 text-sm text-warn">
-        <span>Rascunho gerado pela IA. Revise e ajuste o texto antes de finalizar.</span>
+        <span>Rascunho gerado automaticamente. Revise e ajuste o texto antes de finalizar.</span>
       </div>
       <div className="space-y-5">
         <div><label className="label">Título</label><input name="title" defaultValue={report.title} className="input font-medium" /></div>
         {SECTIONS.map((s) => (
           <div key={s.name}>
             <label className="label">{s.label}</label>
+            {s.hint && <p className="-mt-0.5 mb-1.5 text-xs text-muted">{s.hint}</p>}
             <textarea name={s.name} rows={s.rows} defaultValue={report[s.name]} className="input leading-relaxed" />
           </div>
         ))}

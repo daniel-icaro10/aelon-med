@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { age, formatCpf, formatDate, formatDateTime } from "@/lib/format";
 import type { AnalysisResult } from "@/lib/analysis-types";
 import { Card, PageHeader, ReportBadge } from "@/components/ui";
-import { AttentionList, ValuesTable } from "@/components/result-view";
+import { AttentionList, ComparisonTable, ValuesTable } from "@/components/result-view";
 import { ReportEditor } from "./report-editor";
 import { reopenReport } from "../actions";
 import { inlineItems } from "@/lib/list-items";
@@ -46,14 +46,20 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             <ReportEditor report={r} />
           ) : (
             <article className="card space-y-6 p-5 sm:p-8">
-              {([["Resumo dos dados", r.summary], ["Achados por exame", r.findings], ["Pontos de atenção", r.attention], ["Evolução no tempo", r.evolution], ["Conclusão", r.conclusion]] as const).map(([h, t]) => (
+              {([["Resumo dos dados", r.summary], ["Achados por exame", r.findings], ["Pontos de atenção", r.attention], ["Evolução no tempo", r.evolution], ["Conclusão", r.conclusion], ["Conduta Aelon", r.conduct || "—"]] as const).map(([h, t]) => (
                 <section key={h}>
                   <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-brand">{h}</h2>
                   <p className="whitespace-pre-line text-[15px] leading-relaxed">{t}</p>
                 </section>
               ))}
-              <p className="border-t border-line pt-4 text-xs text-muted">Relatório técnico gerado com apoio de inteligência artificial e revisado pelo profissional responsável. Não substitui a avaliação clínica.</p>
+              <p className="border-t border-line pt-4 text-xs text-muted">Relatório técnico revisado pelo profissional responsável. Não substitui a avaliação clínica.</p>
             </article>
+          )}
+
+          {result && exams.length > 1 && (
+            <Card title="Comparativo entre os exames" bodyClassName="p-0">
+              <ComparisonTable result={result} exams={exams} />
+            </Card>
           )}
 
           {result && (

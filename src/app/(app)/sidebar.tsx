@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import clsx from "clsx";
-import { LayoutDashboard, Users, FileSearch, Settings2, UserCog, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, Users, FileSearch, Settings2, UserCog, LogOut, Menu, X, Search } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { logout } from "@/app/login/actions";
 
@@ -15,7 +15,7 @@ const main = [
   { href: "/analises", label: "Análises e relatórios", icon: FileSearch },
 ];
 const admin = [
-  { href: "/admin/integracao", label: "Integração IA", icon: Settings2 },
+  { href: "/admin/integracao", label: "Integração", icon: Settings2 },
   { href: "/admin/usuarios", label: "Usuários", icon: UserCog },
 ];
 
@@ -40,6 +40,25 @@ function NavLinks({ user, onNavigate }: { user: NavUser; onNavigate?: () => void
         </>
       )}
     </nav>
+  );
+}
+
+/** Busca de pacientes disponível em todas as telas: leva para /pacientes?q=… */
+function PatientSearch({ onNavigate }: { onNavigate?: () => void }) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  return (
+    <form role="search" className="relative mb-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const term = q.trim();
+        router.push(term ? `/pacientes?q=${encodeURIComponent(term)}` : "/pacientes");
+        setQ("");
+        onNavigate?.();
+      }}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar paciente" aria-label="Buscar paciente por nome ou CPF" className="input pl-9" />
+    </form>
   );
 }
 
@@ -74,6 +93,7 @@ export function Sidebar({ user }: { user: NavUser }) {
       {/* Menu lateral fixo no computador */}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[250px] flex-col border-r border-line bg-surface px-3.5 py-6 lg:flex">
         <div className="mb-8 px-2.5"><Logo /></div>
+        <PatientSearch />
         <NavLinks user={user} />
         <UserBox user={user} />
       </aside>
@@ -87,6 +107,7 @@ export function Sidebar({ user }: { user: NavUser }) {
               <Logo />
               <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-muted hover:text-brand" aria-label="Fechar menu"><X className="h-5 w-5" /></button>
             </div>
+            <PatientSearch onNavigate={() => setOpen(false)} />
             <NavLinks user={user} onNavigate={() => setOpen(false)} />
             <UserBox user={user} />
           </aside>

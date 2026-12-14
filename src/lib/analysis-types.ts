@@ -1,4 +1,4 @@
-/** Formato do resultado estruturado devolvido pela IA (compartilhado com o front). */
+/** Formato do resultado estruturado devolvido pela análise (compartilhado com o front). */
 export type ValueStatus = "normal" | "alto" | "baixo" | "alterado" | "indeterminado";
 export type Trend = "subiu" | "desceu" | "estavel" | "sem_comparacao";
 
@@ -19,6 +19,8 @@ export type AnalysisResult = {
   attentionPoints: { title: string; detail: string; severity: "baixa" | "moderada" | "alta" }[];
   evolution: string;
   conclusion: string;
+  /** Sugestão de conduta (rascunho para o profissional). Análises antigas não têm. */
+  conduct?: string;
 };
 
 export const STATUS_LABEL: Record<ValueStatus, string> = {

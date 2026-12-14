@@ -35,9 +35,13 @@ export function PatientForm({ patient = {} }: { patient?: P }) {
 
       <section className="card p-5 sm:p-6">
         <h2 className="text-sm font-semibold">Informações clínicas</h2>
-        <p className="mt-0.5 text-xs text-muted">Estes dados são enviados à IA junto com os exames para contextualizar a análise.</p>
+        <p className="mt-0.5 text-xs text-muted">Estes dados acompanham os exames para contextualizar a análise.</p>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <ListField name="medicalHistory" label="Histórico clínico" defaultValue={patient.medicalHistory} placeholder="Ex.: Hipertensão arterial há 10 anos" />
+          <div className="lg:col-span-2">
+            <label className="label" htmlFor="medicalHistory">Histórico clínico</label>
+            <textarea id="medicalHistory" name="medicalHistory" rows={8} defaultValue={patient.medicalHistory ?? ""} className="input leading-relaxed"
+              placeholder="Descreva o histórico completo do paciente: doenças, cirurgias, internações, histórico familiar, hábitos…" />
+          </div>
           <ListField name="medications" label="Medicações em uso" defaultValue={patient.medications} placeholder="Ex.: Losartana 50 mg 1x/dia" />
           <ListField name="allergies" label="Alergias" defaultValue={patient.allergies} placeholder="Ex.: Dipirona" />
           <div><label className="label">Observações</label><textarea name="notes" rows={3} defaultValue={patient.notes ?? ""} className="input" /></div>

@@ -24,6 +24,12 @@ enum ReportStatus {
   FINAL
 }
 
+// EXAM: laudo de exame (vai para a análise). WHOOP: dados mensais do WHOOP (só ficam guardados).
+enum ExamCategory {
+  EXAM
+  WHOOP
+}
+
 model User {
   id           String     @id @default(cuid())
   name         String
@@ -73,6 +79,7 @@ model Exam {
   id          String         @id @default(cuid())
   patientId   String
   patient     Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  category    ExamCategory   @default(EXAM)
   type        String
   performedAt DateTime
   notes       String?
@@ -83,7 +90,7 @@ model Exam {
   createdAt   DateTime       @default(now())
   analyses    AnalysisExam[]
 
-  @@index([patientId, performedAt])
+  @@index([patientId, category, performedAt])
 }
 
 model Analysis {
@@ -128,6 +135,7 @@ model Report {
   attention   String
   evolution   String
   conclusion  String
+  conduct     String       @default("") // "Conduta Aelon", escrita pelo profissional
   status      ReportStatus @default(DRAFT)
   finalizedAt DateTime?
   finalizedBy String?
