@@ -8,6 +8,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { ExamUpload } from "./exam-upload";
 import { deleteExam } from "./exam-actions";
 import { deletePatient } from "../actions";
+import { splitItems } from "@/lib/list-items";
 
 export default async function PatientPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -100,12 +101,23 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
           </Card>
           <Card title="Informações clínicas">
             <div className="space-y-4">
-              {([["Histórico clínico", p.medicalHistory], ["Medicações em uso", p.medications], ["Alergias", p.allergies], ["Observações", p.notes]] as const).map(([k, v]) => (
-                <div key={k}>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted">{k}</p>
-                  <p className="mt-0.5 whitespace-pre-line text-sm">{v || "—"}</p>
-                </div>
-              ))}
+              {([["Histórico clínico", p.medicalHistory], ["Medicações em uso", p.medications], ["Alergias", p.allergies]] as const).map(([k, v]) => {
+                const items = splitItems(v);
+                return (
+                  <div key={k}>
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted">{k}</p>
+                    {items.length === 0 ? <p className="mt-0.5 text-sm">—</p> : (
+                      <ul className="mt-1 space-y-1 text-sm">
+                        {items.map((it, i) => <li key={i} className="flex gap-2"><span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand" /><span className="min-w-0 break-words">{it}</span></li>)}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted">Observações</p>
+                <p className="mt-0.5 whitespace-pre-line text-sm">{p.notes || "—"}</p>
+              </div>
             </div>
           </Card>
           <form action={deletePatient} className="text-right">

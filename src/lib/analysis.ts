@@ -4,6 +4,7 @@ import { getManusConfig } from "./settings";
 import { createTask, getTask, listMessages, uploadFile, ManusError } from "./manus";
 import { readStoredFile } from "./storage";
 import { age, formatDate } from "./format";
+import { inlineItems } from "./list-items";
 import type { AnalysisResult } from "./analysis-types";
 import { STATUS_LABEL } from "./analysis-types";
 
@@ -80,9 +81,9 @@ function buildPrompt(args: {
     `Nome: ${patient.name}`,
     `Sexo: ${patient.sex ?? "não informado"}`,
     `Idade: ${age(patient.birthDate) ?? "não informada"}${patient.birthDate ? ` (nascimento ${formatDate(patient.birthDate)})` : ""}`,
-    `Histórico clínico: ${patient.medicalHistory ?? "não informado"}`,
-    `Medicações em uso: ${patient.medications ?? "não informado"}`,
-    `Alergias: ${patient.allergies ?? "não informado"}`,
+    `Histórico clínico: ${inlineItems(patient.medicalHistory) || "não informado"}`,
+    `Medicações em uso: ${inlineItems(patient.medications) || "não informado"}`,
+    `Alergias: ${inlineItems(patient.allergies) || "não informado"}`,
     `Observações: ${patient.notes ?? "—"}`,
     "",
     "EXAMES ANEXADOS (na mesma ordem dos arquivos)",

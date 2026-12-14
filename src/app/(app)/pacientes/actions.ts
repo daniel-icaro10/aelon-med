@@ -5,6 +5,10 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { deleteStoredFile } from "@/lib/storage";
 import { parseDateInput, str } from "@/lib/format";
+import { joinItems, splitItems } from "@/lib/list-items";
+
+/** Campo em lista: um item por linha, sem vazios (o navegador envia \r\n). */
+const list = (v: FormDataEntryValue | null) => joinItems(splitItems(typeof v === "string" ? v : null)) || null;
 
 export type PatientFormState = { error?: string };
 
@@ -18,9 +22,9 @@ function readPatient(fd: FormData) {
     phone: str(fd.get("phone")),
     email: str(fd.get("email")),
     address: str(fd.get("address")),
-    medicalHistory: str(fd.get("medicalHistory")),
-    medications: str(fd.get("medications")),
-    allergies: str(fd.get("allergies")),
+    medicalHistory: list(fd.get("medicalHistory")),
+    medications: list(fd.get("medications")),
+    allergies: list(fd.get("allergies")),
     notes: str(fd.get("notes")),
   };
 }

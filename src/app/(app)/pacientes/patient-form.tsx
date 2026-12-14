@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { savePatient, type PatientFormState } from "./actions";
 import { submitKeepingValues } from "@/lib/form";
+import { ListField } from "@/components/list-field";
 
 type P = {
   id?: string; name?: string; document?: string | null; birthDate?: string; sex?: string | null; phone?: string | null; email?: string | null;
@@ -36,9 +37,9 @@ export function PatientForm({ patient = {} }: { patient?: P }) {
         <h2 className="text-sm font-semibold">Informações clínicas</h2>
         <p className="mt-0.5 text-xs text-muted">Estes dados são enviados à IA junto com os exames para contextualizar a análise.</p>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <div><label className="label">Histórico clínico</label><textarea name="medicalHistory" rows={4} defaultValue={patient.medicalHistory ?? ""} className="input" placeholder="Doenças prévias, cirurgias, histórico familiar…" /></div>
-          <div><label className="label">Medicações em uso</label><textarea name="medications" rows={4} defaultValue={patient.medications ?? ""} className="input" placeholder="Nome, dose e frequência" /></div>
-          <div><label className="label">Alergias</label><textarea name="allergies" rows={3} defaultValue={patient.allergies ?? ""} className="input" /></div>
+          <ListField name="medicalHistory" label="Histórico clínico" defaultValue={patient.medicalHistory} placeholder="Ex.: Hipertensão arterial há 10 anos" />
+          <ListField name="medications" label="Medicações em uso" defaultValue={patient.medications} placeholder="Ex.: Losartana 50 mg 1x/dia" />
+          <ListField name="allergies" label="Alergias" defaultValue={patient.allergies} placeholder="Ex.: Dipirona" />
           <div><label className="label">Observações</label><textarea name="notes" rows={3} defaultValue={patient.notes ?? ""} className="input" /></div>
         </div>
       </section>

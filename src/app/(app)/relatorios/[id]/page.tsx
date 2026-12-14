@@ -8,6 +8,7 @@ import { Card, PageHeader, ReportBadge } from "@/components/ui";
 import { AttentionList, ValuesTable } from "@/components/result-view";
 import { ReportEditor } from "./report-editor";
 import { reopenReport } from "../actions";
+import { inlineItems } from "@/lib/list-items";
 
 export const metadata = { title: "Relatório" };
 
@@ -72,7 +73,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           <Card title="Paciente">
             <Link href={`/pacientes/${patient.id}`} className="font-medium hover:text-brand">{patient.name}</Link>
             <p className="mt-1 text-sm text-muted">{[formatCpf(patient.document), age(patient.birthDate) != null ? `${age(patient.birthDate)} anos` : null, patient.sex].filter(Boolean).join(" · ")}</p>
-            {patient.medications && <p className="mt-3 text-sm"><span className="text-muted">Medicações: </span>{patient.medications}</p>}
+            {patient.medications && <p className="mt-3 text-sm"><span className="text-muted">Medicações: </span>{inlineItems(patient.medications)}</p>}
           </Card>
           {result && <Card title="Pontos de atenção"><AttentionList result={result} /></Card>}
           <Card title={`Exames analisados (${exams.length})`} bodyClassName="p-0">
