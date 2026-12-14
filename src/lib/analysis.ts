@@ -1,0 +1,237 @@
+import "server-only";
+import { db } from "./db";
+import { getManusConfig } from "./settings";
+import { createTask, getTask, listMessages, uploadFile, ManusError } from "./manus";
+import { readStoredFile } from "./storage";
+import { age, formatDate } from "./format";
+import type { AnalysisResult } from "./analysis-types";
+import { STATUS_LABEL } from "./analysis-types";
+
+/** JSON Schema do structured output da Manus: todo objeto com additionalProperties=false e todos os campos em required. */
+const str = (description: string) => ({ type: "string", description });
+const nstr = (description: string) => ({ type: ["string", "null"], description });
+const obj = (properties: Record<string, unknown>) => ({
+  type: "object",
+  additionalProperties: false,
+  required: Object.keys(properties),
+  properties,
+});
+
+export const RESULT_SCHEMA = obj({
+  summary: str("Resumo técnico dos dados do paciente e do conjunto de exames analisados."),
+  exams: {
+    type: "array",
+    description: "Um item por exame anexado.",
+    items: obj({
+      examId: str("O identificador do exame, exatamente como informado no pedido."),
+      examType: str("Tipo do exame."),
+      examDate: str("Data de realização (DD/MM/AAAA)."),
+      interpretation: str("Interpretação técnica dos resultados deste exame."),
+    }),
+  },
+  values: {
+    type: "array",
+    description: "Todos os parâmetros com valor numérico ou qualitativo lidos nos exames.",
+    items: obj({
+      examId: str("Identificador do exame de onde o valor foi lido."),
+      name: str("Nome do parâmetro, como no laudo."),
+      value: str("Valor medido, como no laudo."),
+      unit: nstr("Unidade de medida, se houver."),
+      referenceRange: nstr("Faixa de referência impressa no próprio exame; null se o exame não informar."),
+      status: { type: "string", enum: ["normal", "alto", "baixo", "alterado", "indeterminado"], description: "Comparação com a faixa de referência do exame; 'indeterminado' quando não houver faixa." },
+      previousValue: nstr("Valor do mesmo parâmetro no exame anterior mais recente do paciente, se houver."),
+      previousDate: nstr("Data (DD/MM/AAAA) desse valor anterior."),
+      trend: { type: "string", enum: ["subiu", "desceu", "estavel", "sem_comparacao"], description: "Tendência em relação ao valor anterior." },
+    }),
+  },
+  attentionPoints: {
+    type: "array",
+    description: "Pontos que merecem atenção do profissional.",
+    items: obj({
+      title: str("Título curto."),
+      detail: str("Explicação técnica."),
+      severity: { type: "string", enum: ["baixa", "moderada", "alta"], description: "Relevância." },
+    }),
+  },
+  evolution: str("Evolução no tempo comparando com exames e análises anteriores; diga explicitamente se não houver histórico."),
+  conclusion: str("Síntese final técnica para apoio à avaliação do profissional responsável."),
+});
+
+function buildPrompt(args: {
+  patient: Awaited<ReturnType<typeof loadPatient>>;
+  exams: { id: string; type: string; performedAt: Date; notes: string | null; fileName: string }[];
+  history: { date: Date; values: AnalysisResult["values"]; examDates: Record<string, string> }[];
+  instructions: string;
+}) {
+  const { patient, exams, history } = args;
+  const lines: string[] = [];
+  lines.push(
+    "Você é um assistente de análise técnica de exames médicos para a plataforma Aelon Análise Médica.",
+    "Leia TODOS os arquivos anexados (laudos em PDF ou imagem) e os dados do paciente abaixo e produza uma análise técnica estruturada em português do Brasil.",
+    "",
+    "Regras:",
+    "- Use somente as faixas de referência impressas no próprio exame para classificar os valores. Se o exame não trouxer faixa, use status 'indeterminado'.",
+    "- Compare com os valores anteriores do mesmo paciente informados em HISTÓRICO e com os exames anexados de datas diferentes.",
+    "- Não invente valores. Se um arquivo estiver ilegível, diga isso na interpretação do exame.",
+    "- O texto apoia a avaliação de um profissional de saúde: seja técnico e objetivo, não prescreva tratamento e não feche diagnóstico.",
+    "- Não faça perguntas: conclua a tarefa com as informações disponíveis.",
+    "",
+    "PACIENTE",
+    `Nome: ${patient.name}`,
+    `Sexo: ${patient.sex ?? "não informado"}`,
+    `Idade: ${age(patient.birthDate) ?? "não informada"}${patient.birthDate ? ` (nascimento ${formatDate(patient.birthDate)})` : ""}`,
+    `Histórico clínico: ${patient.medicalHistory ?? "não informado"}`,
+    `Medicações em uso: ${patient.medications ?? "não informado"}`,
+    `Alergias: ${patient.allergies ?? "não informado"}`,
+    `Observações: ${patient.notes ?? "—"}`,
+    "",
+    "EXAMES ANEXADOS (na mesma ordem dos arquivos)",
+  );
+  exams.forEach((e, i) => {
+    lines.push(`${i + 1}. examId=${e.id} | tipo: ${e.type} | realizado em ${formatDate(e.performedAt)} | arquivo: ${e.fileName}${e.notes ? ` | observações: ${e.notes}` : ""}`);
+  });
+  lines.push("", "HISTÓRICO (valores de análises anteriores deste paciente)");
+  if (!history.length) lines.push("Nenhuma análise anterior registrada.");
+  for (const h of history) {
+    const vals = h.values.slice(0, 40).map((v) => `${v.name}: ${v.value}${v.unit ? " " + v.unit : ""} (${STATUS_LABEL[v.status] ?? v.status}, exame de ${h.examDates[v.examId] ?? "data não informada"})`);
+    lines.push(`Análise de ${formatDate(h.date)}: ${vals.join("; ") || "sem valores"}`);
+  }
+  if (args.instructions.trim()) lines.push("", "INSTRUÇÕES ADICIONAIS DA CLÍNICA", args.instructions.trim());
+  lines.push("", "Preencha a saída estruturada com o resultado. Use os examId exatamente como informados acima.");
+  return lines.join("\n").slice(0, 18_000);
+}
+
+const loadPatient = (id: string) => db.patient.findUniqueOrThrow({ where: { id } });
+
+export async function createAnalysis(patientId: string, examIds: string[], userId: string) {
+  if (!examIds.length) throw new Error("Selecione ao menos um exame.");
+  const exams = await db.exam.findMany({ where: { id: { in: examIds }, patientId } });
+  if (exams.length !== examIds.length) throw new Error("Exame inválido para este paciente.");
+  return db.analysis.create({
+    data: {
+      patientId,
+      createdById: userId,
+      status: "PENDING",
+      exams: { create: exams.map((e) => ({ examId: e.id })) },
+    },
+  });
+}
+
+/** Envia arquivos e dados para a Manus e cria a tarefa. */
+export async function startAnalysis(analysisId: string) {
+  const cfg = await getManusConfig();
+  const analysis = await db.analysis.findUniqueOrThrow({
+    where: { id: analysisId },
+    include: { exams: { include: { exam: true } } },
+  });
+  try {
+    if (!cfg.apiKey) throw new Error("A integração com a Manus não está configurada. Um administrador deve cadastrar a chave em Administração › Integração IA.");
+    const conn = { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl };
+    const patient = await loadPatient(analysis.patientId);
+    const exams = analysis.exams.map((x) => x.exam).sort((a, b) => a.performedAt.getTime() - b.performedAt.getTime());
+
+    const previous = await db.analysis.findMany({
+      where: { patientId: patient.id, status: "COMPLETED", id: { not: analysis.id } },
+      orderBy: { createdAt: "desc" },
+      take: 3,
+      include: { exams: { include: { exam: { select: { id: true, performedAt: true } } } } },
+    });
+    const history = previous.map((p) => ({
+      date: p.createdAt,
+      values: ((p.result as AnalysisResult | null)?.values ?? []).filter((v) => !examIdsOf(analysis).includes(v.examId)),
+      examDates: Object.fromEntries(p.exams.map((x) => [x.exam.id, formatDate(x.exam.performedAt)])),
+    }));
+
+    const fileParts = [];
+    for (const e of exams) {
+      const data = await readStoredFile(e.storageKey);
+      const fileId = await uploadFile(conn, e.fileName, data);
+      fileParts.push({ type: "file" as const, file_id: fileId, filename: e.fileName });
+    }
+    const prompt = buildPrompt({ patient, exams, history, instructions: cfg.instructions });
+    const task = await createTask(conn, {
+      content: [{ type: "text", text: prompt }, ...fileParts],
+      agentProfile: cfg.agentProfile,
+      title: `Aelon · Análise ${patient.name.split(" ")[0]} · ${formatDate(new Date())}`,
+      schema: RESULT_SCHEMA,
+    });
+    await db.analysis.update({
+      where: { id: analysisId },
+      data: { status: "RUNNING", manusTaskId: task.task_id, manusTaskUrl: task.task_url, agentProfile: cfg.agentProfile, startedAt: new Date(), error: null },
+    });
+  } catch (e) {
+    await db.analysis.update({ where: { id: analysisId }, data: { status: "FAILED", error: (e as Error).message } });
+  }
+}
+
+const examIdsOf = (a: { exams: { examId: string }[] }) => a.exams.map((x) => x.examId);
+
+/** Consulta a Manus e, se a tarefa terminou, grava o resultado e gera o rascunho do relatório. */
+export async function syncAnalysis(analysisId: string) {
+  const analysis = await db.analysis.findUniqueOrThrow({ where: { id: analysisId } });
+  if (analysis.status !== "RUNNING" || !analysis.manusTaskId) return analysis.status;
+  const cfg = await getManusConfig();
+  if (!cfg.apiKey) return analysis.status;
+  const conn = { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl };
+  try {
+    const task = await getTask(conn, analysis.manusTaskId);
+    if (task.status === "running" || (task.status === "stopped" && task.has_running_background_jobs)) return "RUNNING";
+    if (task.status === "error" || task.status === "deleted") {
+      const events = await listMessages(conn, analysis.manusTaskId, 20).catch(() => []);
+      const err = events.find((e) => e.type === "error_message")?.error_message?.content;
+      return fail(analysisId, err || `A tarefa terminou com status "${task.status}" na Manus.`);
+    }
+    const events = await listMessages(conn, analysis.manusTaskId, 30);
+    const structured = events.find((e) => e.type === "structured_output_result")?.structured_output_result;
+    if (task.status === "waiting" && !structured) {
+      const ask = events.find((e) => e.type === "assistant_message")?.assistant_message?.content;
+      return fail(analysisId, `A IA pediu mais informações em vez de concluir: ${ask ?? "(sem detalhes)"}. Abra a tarefa na Manus ou refaça a análise.`);
+    }
+    if (!structured) return "RUNNING"; // resultado estruturado ainda não publicado
+    if (!structured.success) return fail(analysisId, structured.error || "A IA não conseguiu gerar o resultado estruturado.");
+    await completeAnalysis(analysisId, structured.value as AnalysisResult);
+    return "COMPLETED";
+  } catch (e) {
+    if (e instanceof ManusError && (e.status ?? 0) >= 500) return "RUNNING"; // instabilidade temporária
+    return fail(analysisId, (e as Error).message);
+  }
+}
+
+async function fail(id: string, error: string) {
+  await db.analysis.update({ where: { id }, data: { status: "FAILED", error, completedAt: new Date() } });
+  return "FAILED" as const;
+}
+
+export async function completeAnalysis(analysisId: string, result: AnalysisResult) {
+  const analysis = await db.analysis.findUniqueOrThrow({ where: { id: analysisId }, include: { patient: true, exams: { include: { exam: true } } } });
+  const examById = Object.fromEntries(analysis.exams.map((x) => [x.exam.id, x.exam]));
+  const report = buildReportText(result, (id) => examById[id]);
+  await db.$transaction([
+    db.analysis.update({ where: { id: analysisId }, data: { status: "COMPLETED", result: result as object, completedAt: new Date(), error: null } }),
+    db.report.upsert({
+      where: { analysisId },
+      create: { analysisId, title: `Relatório técnico · ${analysis.patient.name}`, ...report },
+      update: {},
+    }),
+  ]);
+}
+
+export function buildReportText(r: AnalysisResult, examOf: (id: string) => { type: string; performedAt: Date } | undefined) {
+  const findings = r.exams.map((e) => {
+    const exam = examOf(e.examId);
+    const header = `${exam?.type ?? e.examType} (${exam ? formatDate(exam.performedAt) : e.examDate})`;
+    const flagged = r.values.filter((v) => v.examId === e.examId && v.status !== "normal" && v.status !== "indeterminado");
+    const flagsTxt = flagged.length
+      ? "\nValores fora da referência: " + flagged.map((v) => `${v.name} ${v.value}${v.unit ? " " + v.unit : ""} (ref. ${v.referenceRange ?? "—"}, ${STATUS_LABEL[v.status].toLowerCase()})`).join("; ") + "."
+      : "\nSem valores fora das faixas de referência informadas.";
+    return `${header}\n${e.interpretation}${flagsTxt}`;
+  });
+  const sev = { alta: "Alta", moderada: "Moderada", baixa: "Baixa" } as const;
+  return {
+    summary: r.summary,
+    findings: findings.join("\n\n"),
+    attention: r.attentionPoints.length ? r.attentionPoints.map((p) => `• [${sev[p.severity]}] ${p.title}: ${p.detail}`).join("\n") : "Nenhum ponto de atenção identificado.",
+    evolution: r.evolution,
+    conclusion: r.conclusion,
+  };
+}

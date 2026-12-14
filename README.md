@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Aelon Análise Médica
 
-## Getting Started
+Plataforma web para cadastro de pacientes, anexação de exames (PDF/JPG/PNG), análise técnica por IA (Manus) e geração de relatórios revisáveis com exportação em PDF.
 
-First, run the development server:
+## Stack
+- Next.js 16 (App Router, TypeScript, Tailwind CSS 4)
+- PostgreSQL + Prisma 7
+- IA: API Manus v2 (`file.upload`, `task.create` com saída estruturada, `task.detail`, `task.listMessages`, webhook opcional)
+- PDF: pdfkit
 
+## Módulos
+| Escopo | Onde |
+|---|---|
+| Acesso (login e-mail/senha, sair) | `/login`, botão no rodapé do menu |
+| Painel inicial | `/` |
+| Pacientes (cadastro, busca nome/CPF, ficha) | `/pacientes` |
+| Exames (upload, visualização) | ficha do paciente, `/exames/[id]` |
+| Análise por IA | `/analises/nova?paciente=…`, `/analises/[id]` |
+| Relatórios (revisão, finalização, PDF) | `/relatorios/[id]` |
+| Histórico com filtros | `/analises` |
+| Admin: integração Manus | `/admin/integracao` |
+| Admin: usuários | `/admin/usuarios` |
+
+## Rodando localmente
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env          # ajuste APP_SECRET e DATABASE_URL
+npm run db:start              # Postgres local sem Docker (porta 5433); ou use o seu Postgres
+npm run setup                 # migrações + admin + dados de demonstração fictícios
+npm run dev                   # http://localhost:3000
 ```
+Login inicial: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` do `.env` (padrão `admin@aelon.com.br` / `Aelon@2026`). Troque a senha em produção.
+Para criar só o admin, sem dados de demonstração: `SEED_DEMO=0 npm run db:seed`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Configurando a Manus
+1. Entre como administrador › **Integração IA**.
+2. Cole a chave da API (gerada na conta Manus). Ela é validada na hora e guardada criptografada (AES-256-GCM com `APP_SECRET`).
+3. Escolha o perfil do agente (lite / standard / max) e, se quiser, instruções adicionais para a IA.
+4. Opcional: cadastre a URL de webhook mostrada na tela no painel da Manus, para receber o resultado assim que a tarefa termina. Sem webhook, o sistema consulta a Manus enquanto a tela da análise está aberta.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Como a análise funciona
+1. O usuário escolhe os exames do paciente e solicita a análise.
+2. O servidor envia os arquivos para a Manus (`file.upload` + PUT) e cria a tarefa com os dados clínicos, o histórico de valores das análises anteriores e um JSON Schema de saída estruturada.
+3. Ao concluir, o resultado (valores, faixas de referência, situação, valor anterior, tendência, pontos de atenção, evolução, conclusão) é salvo e vira um **rascunho de relatório**.
+4. O profissional revisa o texto, finaliza e exporta o PDF. Relatórios finalizados podem ser reabertos.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Produção
+- `npm run build && npm start` atrás de um proxy HTTPS (o cookie de sessão é `secure` em produção).
+- `DATABASE_URL` para o Postgres gerenciado; `npm run db:migrate` a cada deploy.
+- `UPLOAD_DIR` precisa ser um disco persistente com backup (os exames ficam lá).
+- Defina `APP_SECRET` forte e não o troque depois: a chave da Manus salva depende dele.

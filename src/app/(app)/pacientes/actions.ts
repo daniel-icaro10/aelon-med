@@ -1,0 +1,50 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { deleteStoredFile } from "@/lib/storage";
+import { parseDateInput, str } from "@/lib/format";
+
+export type PatientFormState = { error?: string };
+
+function readPatient(fd: FormData) {
+  const document = str(fd.get("document"));
+  return {
+    name: str(fd.get("name")) ?? "",
+    document: document ? document.replace(/[^\dA-Za-z]/g, "") : null,
+    birthDate: parseDateInput(fd.get("birthDate")),
+    sex: str(fd.get("sex")),
+    phone: str(fd.get("phone")),
+    email: str(fd.get("email")),
+    address: str(fd.get("address")),
+    medicalHistory: str(fd.get("medicalHistory")),
+    medications: str(fd.get("medications")),
+    allergies: str(fd.get("allergies")),
+    notes: str(fd.get("notes")),
+  };
+}
+
+export async function savePatient(_: PatientFormState, fd: FormData): Promise<PatientFormState> {
+  await requireUser();
+  const id = str(fd.get("id"));
+  const data = readPatient(fd);
+  if (data.name.length < 3) return { error: "Informe o nome completo do paciente." };
+  if (data.document) {
+    const dup = await db.patient.findFirst({ where: { document: data.document, ...(id ? { id: { not: id } } : {}) } });
+    if (dup) return { error: `Já existe um paciente com este documento: ${dup.name}.` };
+  }
+  const patient = id ? await db.patient.update({ where: { id }, data }) : await db.patient.create({ data });
+  revalidatePath("/pacientes");
+  redirect(`/pacientes/${patient.id}`);
+}
+
+export async function deletePatient(fd: FormData) {
+  await requireUser();
+  const id = String(fd.get("id"));
+  const exams = await db.exam.findMany({ where: { patientId: id }, select: { storageKey: true } });
+  await db.patient.delete({ where: { id } });
+  await Promise.all(exams.map((e) => deleteStoredFile(e.storageKey)));
+  revalidatePath("/pacientes");
+  redirect("/pacientes");
+}

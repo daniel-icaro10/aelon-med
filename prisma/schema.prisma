@@ -1,0 +1,142 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum AnalysisStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ReportStatus {
+  DRAFT
+  FINAL
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String
+  role         Role       @default(USER)
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  sessions     Session[]
+  analyses     Analysis[]
+}
+
+model Session {
+  id        String   @id // hash SHA-256 do token
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Patient {
+  id                String     @id @default(cuid())
+  name              String
+  document          String?    // CPF ou outro documento
+  birthDate         DateTime?
+  sex               String?
+  phone             String?
+  email             String?
+  address           String?
+  medicalHistory    String?
+  medications       String?
+  allergies         String?
+  notes             String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  exams             Exam[]
+  analyses          Analysis[]
+
+  @@index([name])
+  @@index([document])
+}
+
+model Exam {
+  id          String         @id @default(cuid())
+  patientId   String
+  patient     Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  type        String
+  performedAt DateTime
+  notes       String?
+  fileName    String
+  mimeType    String
+  sizeBytes   Int
+  storageKey  String
+  createdAt   DateTime       @default(now())
+  analyses    AnalysisExam[]
+
+  @@index([patientId, performedAt])
+}
+
+model Analysis {
+  id           String         @id @default(cuid())
+  patientId    String
+  patient      Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdById  String?
+  createdBy    User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  status       AnalysisStatus @default(PENDING)
+  manusTaskId  String?
+  manusTaskUrl String?
+  agentProfile String?
+  error        String?
+  result       Json?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  exams        AnalysisExam[]
+  report       Report?
+
+  @@index([patientId, createdAt])
+  @@index([status])
+}
+
+model AnalysisExam {
+  analysisId String
+  analysis   Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  examId     String
+  exam       Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@id([analysisId, examId])
+}
+
+model Report {
+  id          String       @id @default(cuid())
+  analysisId  String       @unique
+  analysis    Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  title       String
+  summary     String
+  findings    String
+  attention   String
+  evolution   String
+  conclusion  String
+  status      ReportStatus @default(DRAFT)
+  finalizedAt DateTime?
+  finalizedBy String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

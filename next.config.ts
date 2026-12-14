@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Dados clínicos são sempre lidos por requisição: sem Cache Components.
+  cacheComponents: false,
+  serverExternalPackages: ["pdfkit"],
   turbopack: {
     rules: {
       "*.css": {
