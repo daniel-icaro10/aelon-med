@@ -91,7 +91,12 @@ async function main() {
   });
   console.log(`Admin: ${email}`);
   if (process.env.SEED_DEMO === "0") return;
-  if (await db.patient.count()) { console.log("Já existem pacientes; dados de demonstração não foram recriados."); return; }
+  // A carga de demonstração roda uma única vez por banco: se os pacientes fictícios
+  // forem apagados, não voltam na próxima subida do serviço.
+  const DEMO_FLAG = "demo.seeded";
+  if (await db.setting.findUnique({ where: { key: DEMO_FLAG } })) { console.log("Dados de demonstração já carregados antes; nada a fazer."); return; }
+  const markDemo = () => db.setting.upsert({ where: { key: DEMO_FLAG }, create: { key: DEMO_FLAG, value: new Date().toISOString() }, update: {} });
+  if (await db.patient.count()) { await markDemo(); console.log("Já existem pacientes; dados de demonstração não foram criados."); return; }
 
   const doctor = await db.user.upsert({
     where: { email: "dra.camila@aelon.com.br" },
@@ -103,8 +108,8 @@ async function main() {
   const maria = await db.patient.create({ data: {
     name: "Maria Helena Duarte", document: "12345678909", birthDate: day("1968-03-14"), sex: "Feminino", phone: "(11) 98765-4321", email: "maria.duarte@exemplo.com",
     address: "Rua das Acácias, 120 · São Paulo/SP",
-    medicalHistory: "Hipertensão arterial há 10 anos. Diabetes tipo 2 diagnosticado em 2021. Mãe com doença renal crônica.",
-    medications: "Losartana 50 mg 1x/dia; Metformina 850 mg 2x/dia; Sinvastatina 20 mg à noite.", allergies: "Dipirona.",
+    medicalHistory: "Hipertensão arterial há 10 anos\nDiabetes tipo 2 diagnosticado em 2021\nMãe com doença renal crônica",
+    medications: "Losartana 50 mg 1x/dia; Metformina 850 mg 2x/dia; Sinvastatina 20 mg à noite", allergies: "Dipirona",
     notes: "Acompanhamento semestral. Relata cansaço nas últimas semanas.", createdAt: at("2026-06-08T10:00:00-03:00"),
   } });
   const mb = "14/03/1968";
@@ -176,7 +181,7 @@ async function main() {
   // 2. Carlos: perfil lipídico + tireoide, relatório final
   const carlos = await db.patient.create({ data: {
     name: "Carlos Eduardo Nogueira", document: "98765432100", birthDate: day("1980-08-22"), sex: "Masculino", phone: "(21) 99876-1122",
-    medicalHistory: "Dislipidemia. Sedentário. Pai com infarto aos 55 anos.", medications: "Nenhuma medicação contínua.", createdAt: at("2026-11-18T14:00:00-03:00"),
+    medicalHistory: "Dislipidemia\nSedentário\nPai com infarto aos 55 anos", medications: "Nenhuma medicação contínua", createdAt: at("2026-11-18T14:00:00-03:00"),
   } });
   const cb = "22/08/1980";
   const cLip = await exam(carlos.id, carlos.name, cb, "Perfil lipídico", "2026-11-20", [["Colesterol total", "246", "mg/dL", "< 190"], ["LDL", "168", "mg/dL", "< 130"], ["HDL", "36", "mg/dL", "> 40"], ["Triglicerídeos", "210", "mg/dL", "< 150"]]);
@@ -207,7 +212,7 @@ async function main() {
   // 3. Ana Beatriz: análise em andamento
   const ana = await db.patient.create({ data: {
     name: "Ana Beatriz Moreira", document: "45678912334", birthDate: day("1992-01-30"), sex: "Feminino", phone: "(31) 98111-2233", email: "ana.moreira@exemplo.com",
-    medicalHistory: "Sem comorbidades conhecidas.", medications: "Anticoncepcional oral.", notes: "Check-up anual.", createdAt: at("2026-12-01T09:00:00-03:00"),
+    medicalHistory: "Sem comorbidades conhecidas", medications: "Anticoncepcional oral", notes: "Check-up anual.", createdAt: at("2026-12-01T09:00:00-03:00"),
   } });
   const aHem = await exam(ana.id, ana.name, "30/01/1992", "Hemograma completo", "2026-12-02", [["Hemoglobina", "12,8", "g/dL", "12,0 a 16,0"], ["Hematócrito", "38,0", "%", "36 a 46"], ["Ferritina", "14", "ng/mL", "15 a 150"], ["Leucócitos", "5.900", "/mm³", "4.000 a 11.000"]]);
   const aVit = await exam(ana.id, ana.name, "30/01/1992", "Vitaminas e minerais", "2026-12-02", [["Vitamina D (25-OH)", "22", "ng/mL", "30 a 100"], ["Vitamina B12", "410", "pg/mL", "200 a 900"]]);
@@ -216,7 +221,7 @@ async function main() {
   // 4. João Pedro: exames sem análise
   const joao = await db.patient.create({ data: {
     name: "João Pedro Almeida", document: "32165498700", birthDate: day("1955-05-09"), sex: "Masculino", phone: "(41) 3333-4455",
-    medicalHistory: "Doença renal crônica estágio 3. Hipertensão. Gota.", medications: "Anlodipino 5 mg; Alopurinol 100 mg.", allergies: "Nenhuma conhecida.", createdAt: at("2026-10-14T11:00:00-03:00"),
+    medicalHistory: "Doença renal crônica estágio 3\nHipertensão\nGota", medications: "Anlodipino 5 mg; Alopurinol 100 mg", allergies: "Nenhuma conhecida", createdAt: at("2026-10-14T11:00:00-03:00"),
   } });
   await exam(joao.id, joao.name, "09/05/1955", "Função renal", "2026-10-15", [["Ureia", "68", "mg/dL", "15 a 45"], ["Creatinina", "1,8", "mg/dL", "0,7 a 1,3"], ["Ácido úrico", "7,9", "mg/dL", "3,4 a 7,0"], ["Potássio", "4,9", "mEq/L", "3,5 a 5,1"]]);
   await exam(joao.id, joao.name, "09/05/1955", "Urina tipo 1", "2026-10-15", [["Densidade", "1,012", "", "1,005 a 1,030"], ["Proteínas", "Traços", "", "Ausente"], ["Glicose", "Ausente", "", "Ausente"]]);
@@ -224,7 +229,7 @@ async function main() {
   // 5. Roberto: relatório final de glicemia
   const roberto = await db.patient.create({ data: {
     name: "Roberto Siqueira Santos", document: "15975345682", birthDate: day("1963-11-02"), sex: "Masculino", phone: "(51) 99600-7788",
-    medicalHistory: "Pré-diabetes identificado em 2025. Sobrepeso.", medications: "Nenhuma.", createdAt: at("2026-09-03T08:00:00-03:00"),
+    medicalHistory: "Pré-diabetes identificado em 2025\nSobrepeso", medications: "Nenhuma", createdAt: at("2026-09-03T08:00:00-03:00"),
   } });
   const rGli = await exam(roberto.id, roberto.name, "02/11/1963", "Glicemia / HbA1c", "2026-09-05", [["Glicose em jejum", "112", "mg/dL", "70 a 99"], ["Hemoglobina glicada", "6,1", "%", "< 5,7"], ["Insulina", "18", "µUI/mL", "2,6 a 24,9"]]);
   await analysis({
@@ -243,9 +248,10 @@ async function main() {
   // 6. Fernanda: recém-cadastrada
   await db.patient.create({ data: {
     name: "Fernanda Lima Costa", document: "74185296310", birthDate: day("1997-07-18"), sex: "Feminino", phone: "(85) 98222-3344", email: "fernanda.costa@exemplo.com",
-    medicalHistory: "Gestante, 12 semanas.", medications: "Ácido fólico 5 mg.", createdAt: at("2026-12-10T16:20:00-03:00"),
+    medicalHistory: "Gestante, 12 semanas", medications: "Ácido fólico 5 mg", createdAt: at("2026-12-10T16:20:00-03:00"),
   } });
 
+  await markDemo();
   console.log("Dados de demonstração criados (todos fictícios).");
 }
 

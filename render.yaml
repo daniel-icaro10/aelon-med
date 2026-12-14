@@ -29,8 +29,10 @@ services:
       # Criptografa a chave da Manus salva no banco. Gerado uma vez; não troque depois.
       - key: APP_SECRET
         generateValue: true
+      # Carga única de 6 pacientes fictícios (exames, análises e relatórios) no primeiro start.
+      # Use "0" para subir só com o administrador.
       - key: SEED_DEMO
-        value: "0"
+        value: "1"
       # Pedidos na criação do Blueprint: login do primeiro administrador.
       - key: SEED_ADMIN_EMAIL
         sync: false
