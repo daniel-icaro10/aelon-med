@@ -1,8 +1,12 @@
 import "server-only";
-import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { db } from "./db";
 
+// Os arquivos de exame ficam no PostgreSQL (tabela StoredFile), assim o deploy
+// não depende de disco permanente. Arquivos antigos gravados em disco
+// (UPLOAD_DIR) continuam sendo lidos e apagados normalmente.
 const root = () => path.resolve(/* turbopackIgnore: true */ process.env.UPLOAD_DIR || "./storage/uploads");
 
 export const ALLOWED_MIME: Record<string, string> = {
@@ -17,9 +21,7 @@ export async function saveFile(data: Buffer, mimeType: string) {
   if (!ext) throw new Error("Tipo de arquivo não permitido.");
   const now = new Date();
   const key = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${randomUUID()}.${ext}`;
-  const full = path.join(root(), key);
-  await mkdir(path.dirname(full), { recursive: true });
-  await writeFile(full, data);
+  await db.storedFile.create({ data: { key, data: new Uint8Array(data) } });
   return key;
 }
 
@@ -29,8 +31,16 @@ function resolveKey(key: string) {
   return full;
 }
 
-export const readStoredFile = (key: string) => readFile(/* turbopackIgnore: true */ resolveKey(key));
-export const deleteStoredFile = (key: string) => unlink(resolveKey(key)).catch(() => {});
+export async function readStoredFile(key: string): Promise<Buffer> {
+  const row = await db.storedFile.findUnique({ where: { key } });
+  if (row) return Buffer.from(row.data);
+  return readFile(/* turbopackIgnore: true */ resolveKey(key));
+}
+
+export async function deleteStoredFile(key: string) {
+  await db.storedFile.deleteMany({ where: { key } });
+  await unlink(resolveKey(key)).catch(() => {});
+}
 
 /** Confere a assinatura do arquivo para não confiar só no Content-Type enviado. */
 export function sniffMime(buf: Buffer): string | null {

@@ -45,16 +45,21 @@ Para criar só o admin, sem dados de demonstração: `SEED_DEMO=0 npm run db:see
 4. O profissional revisa o texto, finaliza e exporta o PDF. Relatórios finalizados podem ser reabertos.
 
 ## Deploy no Render
-O `render.yaml` cria tudo: PostgreSQL, serviço web (plano Starter) e um disco de 10 GB para os exames.
+O `render.yaml` cria o PostgreSQL e o serviço web, ambos no plano gratuito. Os arquivos de exame ficam no próprio banco (tabela `StoredFile`), sem precisar de disco.
 1. No Render: **New › Blueprint** e escolha este repositório.
 2. Informe `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` (login do primeiro administrador). `APP_SECRET` é gerado sozinho.
-3. Clique em **Apply**. A cada deploy o Render aplica as migrações e garante o admin (sem dados de demonstração).
+3. Clique em **Apply**. Ao iniciar, o serviço aplica as migrações e garante o admin (sem dados de demonstração).
 4. O endereço fica no topo da página do serviço (ex.: `https://aelon-med.onrender.com`). Entre com o admin e cadastre a chave da Manus em **Integração IA**.
 
-Disco permanente e pré-deploy só existem em planos pagos. Não apague nem regenere o `APP_SECRET` depois de salvar a chave da Manus.
+Limites do plano gratuito:
+- O banco gratuito do Render **expira 30 dias após a criação**. Faça upgrade do banco antes disso para não perder os dados.
+- O serviço dorme após 15 min sem acesso; o primeiro acesso depois disso leva cerca de 1 minuto.
+- Banco gratuito tem 1 GB, que inclui os arquivos dos exames.
+
+Não apague nem regenere o `APP_SECRET` depois de salvar a chave da Manus.
 
 ## Produção (outros provedores)
 - `npm run build && npm start` atrás de um proxy HTTPS (o cookie de sessão é `secure` em produção).
 - `DATABASE_URL` para o Postgres gerenciado; `npm run db:migrate` a cada deploy.
-- `UPLOAD_DIR` precisa ser um disco persistente com backup (os exames ficam lá).
+- Os exames ficam no PostgreSQL: faça backup do banco. `UPLOAD_DIR` só é usado para ler arquivos antigos gravados em disco.
 - Defina `APP_SECRET` forte e não o troque depois: a chave da Manus salva depende dele.

@@ -140,3 +140,10 @@ model Setting {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+// Conteúdo dos arquivos de exame. Fica no banco para o deploy não depender de disco permanente.
+model StoredFile {
+  key       String   @id
+  data      Bytes
+  createdAt DateTime @default(now())
+}
