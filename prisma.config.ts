@@ -1,5 +1,9 @@
 import "dotenv/config";
-import { defineConfig, env } from "prisma/config";
+import { defineConfig } from "prisma/config";
+
+// `prisma generate` (roda no npm install) não precisa do banco: a URL só é
+// exigida pelos comandos que conectam (migrate, db seed), que falham com aviso claro sem ela.
+const url = process.env.DATABASE_URL;
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -7,7 +11,5 @@ export default defineConfig({
     path: "prisma/migrations",
     seed: "tsx --conditions=react-server prisma/seed.ts",
   },
-  datasource: {
-    url: env("DATABASE_URL"),
-  },
+  ...(url ? { datasource: { url } } : {}),
 });
