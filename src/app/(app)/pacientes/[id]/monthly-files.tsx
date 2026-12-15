@@ -61,14 +61,17 @@ export function MonthlyFiles({ items, emptyTitle, emptyText, showDate = true }: 
           {MONTHS.map((name, m) => {
             const n = counts[m];
             const active = month === m;
+            // Meses que ainda não chegaram ficam neutros: não dá para estar faltando exame neles.
+            const future = year > currentYear || (year === currentYear && m > new Date().getMonth());
             return (
               <button key={name} type="button" disabled={!n} onClick={() => setMonth(active ? null : m)}
-                title={n ? `${name}: ${n} arquivo${n === 1 ? "" : "s"}` : `${name}: nenhum arquivo`}
+                title={n ? `${name}: ${n} arquivo${n === 1 ? "" : "s"}` : future ? `${name}: mês ainda não chegou` : `${name}: nenhum arquivo`}
                 aria-pressed={active}
                 className={clsx("flex flex-col items-center rounded-lg border px-1 py-1.5 text-xs font-semibold transition",
-                  !n && "cursor-default border-line bg-canvas text-muted/60",
-                  n > 0 && !active && "border-brand/40 bg-brand/15 text-brand hover:bg-brand/25",
-                  active && "border-brand bg-brand text-white shadow-sm")}>
+                  !n && future && "cursor-default border-line bg-canvas text-muted/60",
+                  !n && !future && "cursor-default border-danger/30 bg-danger/10 text-danger",
+                  n > 0 && !active && "border-success/40 bg-success/15 text-success hover:bg-success/25",
+                  active && "border-success bg-success text-white shadow-sm")}>
                 {name.slice(0, 3)}
                 <span className={clsx("mt-0.5 text-[10px] font-medium tabular-nums", !n && "invisible")}>{n}</span>
               </button>
@@ -76,7 +79,7 @@ export function MonthlyFiles({ items, emptyTitle, emptyText, showDate = true }: 
           })}
         </div>
         {month != null && (
-          <button type="button" onClick={() => setMonth(null)} className="mt-3 inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand/20">
+          <button type="button" onClick={() => setMonth(null)} className="mt-3 inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success hover:bg-success/20">
             {MONTHS[month]} de {year}<X className="h-3 w-3" />
           </button>
         )}
