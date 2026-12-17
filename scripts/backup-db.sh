@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Backup diário do banco (cron do usuário do site). Guarda os últimos 7 dias.
-# Uso: scripts/backup-db.sh [pasta]   (padrão: ~/backups)
+# Uso: scripts/backup-db.sh [pasta]   (padrão: ~/backups/db)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-DEST="${1:-$HOME/backups}"
+DEST="${1:-$HOME/backups/db}"
 mkdir -p "$DEST"
 chmod 700 "$DEST"
 

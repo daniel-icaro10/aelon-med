@@ -69,7 +69,7 @@ Produção em **https://med.aelonapp.com.br**, numa VPS Hostinger (Ubuntu 24.04 
 | Processo | PM2, app `aelon-med` (`ecosystem.config.cjs`), rodando como `aelonmed` |
 | Banco | PostgreSQL local (só `localhost`), usuário e banco `aelonmed` |
 | Segredos | `.env` na pasta do app (modelo: `.env.production.example`) |
-| Backup | `pg_dump -Fc` diário às 03:15 em `/home/aelonmed/backups/`, mantendo 7 dias |
+| Backup | `pg_dump -Fc` diário às 03:15 em `/home/aelonmed/backups/db/`, mantendo 7 dias |
 
 ### Atualizar (deploy)
 ```bash

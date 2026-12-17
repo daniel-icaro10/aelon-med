@@ -4,6 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# No CloudPanel o Node (e o pm2 global) vêm do nvm do usuário do site, que não carrega fora do shell interativo.
+if ! command -v pm2 >/dev/null 2>&1 && [ -s "$HOME/.nvm/nvm.sh" ]; then
+  export NVM_DIR="$HOME/.nvm"
+  . "$NVM_DIR/nvm.sh"
+fi
+
 if [ ! -f .env ]; then
   echo "Falta o .env (veja .env.production.example)." >&2
   exit 1
