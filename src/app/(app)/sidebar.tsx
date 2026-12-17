@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import clsx from "clsx";
-import { LayoutDashboard, Users, FileSearch, Bot, Settings2, UserCog, LogOut, Menu, X, Search } from "lucide-react";
+import { LayoutDashboard, Users, FileSearch, Bot, Settings2, UserCog, LogOut, Menu, X, Search, GraduationCap } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { logout } from "@/app/login/actions";
 
@@ -17,6 +17,7 @@ const main = [
 ];
 const admin = [
   { href: "/admin/integracao", label: "Integração", icon: Settings2 },
+  { href: "/admin/aprendizados", label: "Aprendizados", icon: GraduationCap },
   { href: "/admin/usuarios", label: "Usuários", icon: UserCog },
 ];
 

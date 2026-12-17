@@ -20,6 +20,8 @@ Plataforma web para cadastro de pacientes, anexação de exames (PDF/JPG/PNG), a
 | Histórico com filtros | `/analises` |
 | Admin: integração Manus | `/admin/integracao` |
 | Admin: usuários | `/admin/usuarios` |
+| Versões do relatório (texto da IA × profissional) | `/relatorios/[id]/versoes` |
+| Admin: aprendizados (avaliações → regras para as próximas análises) | `/admin/aprendizados` |
 
 ## Rodando localmente
 ```bash
@@ -31,6 +33,12 @@ npm run dev                   # http://localhost:3000
 ```
 Login inicial: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` do `.env` (padrão `admin@aelon.com.br` / `Aelon@2026`). Troque a senha em produção.
 Para criar só o admin, sem dados de demonstração: `SEED_DEMO=0 npm run db:seed`.
+
+## Como as análises melhoram com o uso
+1. **Versões:** cada relatório guarda o texto original da IA (v1) e cada versão salva ou finalizada pelo profissional (`ReportVersion`). A tela de versões mostra palavra a palavra o que foi corrigido.
+2. **Memória do paciente:** uma nova análise recebe, além dos valores anteriores, a conclusão, os pontos de atenção e a Conduta Aelon dos últimos 3 relatórios **finalizados** do mesmo paciente.
+3. **Aprendizados:** ao finalizar, o profissional pode dar nota (1 a 5) e dizer o que a IA errou (`AnalysisFeedback`). Em **Administração › Aprendizados**, um admin transforma isso em regras gerais (`Lesson`), escritas à mão ou sugeridas pelo Claude a partir das correções. As regras ativas entram no pedido de todas as próximas análises (ou só das de um agente). Regras com CPF ou nome de paciente cadastrado são recusadas.
+4. Cada análise guarda em `Analysis.context` quais aprendizados e relatórios validados recebeu.
 
 ## Configurando a Manus
 1. Entre como administrador › **Integração IA**.

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileDown, LockOpen, ExternalLink } from "lucide-react";
+import { FileDown, LockOpen, ExternalLink, GitCompareArrows, Star } from "lucide-react";
 import { db } from "@/lib/db";
 import { age, formatCpf, formatDate, formatDateTime } from "@/lib/format";
 import type { AnalysisResult } from "@/lib/analysis-types";
@@ -16,12 +16,17 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const r = await db.report.findUnique({
     where: { id },
-    include: { analysis: { include: { patient: true, exams: { include: { exam: true } } } } },
+    include: {
+      analysis: { include: { patient: true, exams: { include: { exam: true } } } },
+      feedback: true,
+      versions: { orderBy: { number: "desc" }, select: { number: true, kind: true, authorName: true, createdAt: true } },
+    },
   });
   if (!r) notFound();
   const { patient } = r.analysis;
   const result = r.analysis.result as AnalysisResult | null;
   const exams = r.analysis.exams.map((x) => x.exam).sort((a, b) => b.performedAt.getTime() - a.performedAt.getTime());
+  const ctx = (r.analysis.context ?? null) as { lessonIds?: string[]; validatedReportIds?: string[] } | null;
   const flaggedCount = result?.values.filter((v) => v.status !== "normal" && v.status !== "indeterminado").length ?? 0;
 
   return (
@@ -43,7 +48,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           {r.status === "DRAFT" ? (
-            <ReportEditor report={r} />
+            <ReportEditor report={r} feedback={r.feedback} />
           ) : (
             <article className="card space-y-6 p-5 sm:p-8">
               {([["Resumo dos dados", r.summary], ["Achados por exame", r.findings], ["Pontos de atenção", r.attention], ["Evolução no tempo", r.evolution], ["Conclusão", r.conclusion], ["Conduta Aelon", r.conduct || "—"]] as const).map(([h, t]) => (
@@ -80,6 +85,33 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             <Link href={`/pacientes/${patient.id}`} className="font-medium hover:text-brand">{patient.name}</Link>
             <p className="mt-1 text-sm text-muted">{[formatCpf(patient.document), age(patient.birthDate) != null ? `${age(patient.birthDate)} anos` : null, patient.sex].filter(Boolean).join(" · ")}</p>
             {patient.medications && <p className="mt-3 text-sm"><span className="text-muted">Medicações: </span>{inlineItems(patient.medications)}</p>}
+          </Card>
+          <Card title="Histórico e aprendizado">
+            <div className="space-y-4 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-semibold">{r.versions.length} {r.versions.length === 1 ? "versão" : "versões"}</p>
+                  <p className="text-xs text-muted">{r.versions.length ? `Última: ${r.versions[0].authorName ?? "IA"} · ${formatDateTime(r.versions[0].createdAt)}` : "Anterior ao histórico de versões"}</p>
+                </div>
+                {r.versions.length > 1 && <Link href={`/relatorios/${r.id}/versoes`} className="btn-secondary px-3 py-1.5 text-xs"><GitCompareArrows className="h-3.5 w-3.5" />Comparar</Link>}
+              </div>
+              {r.feedback && (r.feedback.rating || r.feedback.note) && (
+                <div className="border-t border-line pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">Avaliação da IA</p>
+                  {r.feedback.rating && (
+                    <p className="mt-1 flex items-center gap-0.5" aria-label={`${r.feedback.rating} de 5`}>
+                      {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={n <= r.feedback!.rating! ? "h-4 w-4 fill-amber-400 text-amber-400" : "h-4 w-4 text-line-strong"} />)}
+                    </p>
+                  )}
+                  {r.feedback.note && <p className="mt-1 whitespace-pre-line text-muted">{r.feedback.note}</p>}
+                </div>
+              )}
+              {ctx && (
+                <div className="border-t border-line pt-4 text-xs text-muted">
+                  Esta análise usou {ctx.lessonIds?.length ?? 0} aprendizado(s) da clínica e {ctx.validatedReportIds?.length ?? 0} relatório(s) anteriores validados deste paciente.
+                </div>
+              )}
+            </div>
           </Card>
           {result && <Card title="Pontos de atenção"><AttentionList result={result} /></Card>}
           <Card title={`Exames analisados (${exams.length})`} bodyClassName="p-0">

@@ -72,6 +72,13 @@ async function analysis(opts: {
         status: opts.final ? "FINAL" : "DRAFT",
         finalizedAt: opts.final ? at(opts.final.at) : null, finalizedBy: opts.final?.by ?? null,
         createdAt: a.completedAt!, updatedAt: opts.final ? at(opts.final.at) : a.completedAt!,
+        // Histórico: o texto da IA e, se finalizado, a versão final (igual, nos dados de demonstração).
+        versions: {
+          create: [
+            { number: 1, kind: "AI", title: opts.title, ...text, createdAt: a.completedAt! },
+            ...(opts.final ? [{ number: 2, kind: "FINAL" as const, title: opts.title, ...text, authorName: opts.final.by, createdAt: at(opts.final.at) }] : []),
+          ],
+        },
       },
     });
   }

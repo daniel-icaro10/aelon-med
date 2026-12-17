@@ -1,6 +1,7 @@
 "use client";
-import { useActionState } from "react";
-import { CheckCircle2, Save } from "lucide-react";
+import { useActionState, useState } from "react";
+import clsx from "clsx";
+import { CheckCircle2, Save, Star } from "lucide-react";
 import { saveReport, type ReportFormState } from "../actions";
 import { submitKeepingValues } from "@/lib/form";
 
@@ -15,7 +16,31 @@ const SECTIONS: { name: keyof R; label: string; rows: number; hint?: string }[] 
   { name: "conduct", label: "Conduta Aelon", rows: 6, hint: "Sugestão gerada na análise. Revise e complete com a conduta definida pelo profissional." },
 ];
 
-export function ReportEditor({ report }: { report: R }) {
+const RATING_LABEL = ["", "Muito ruim", "Ruim", "Razoável", "Boa", "Excelente"];
+
+/** Nota de 1 a 5 para a análise da IA; clicar de novo na mesma estrela limpa. */
+function RatingInput({ defaultValue }: { defaultValue: number | null }) {
+  const [value, setValue] = useState(defaultValue ?? 0);
+  const [hover, setHover] = useState(0);
+  const shown = hover || value;
+  return (
+    <div className="flex items-center gap-3">
+      <input type="hidden" name="rating" value={value || ""} />
+      <div className="flex" onMouseLeave={() => setHover(0)} role="radiogroup" aria-label="Nota da análise da IA">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} de 5`}
+            onMouseEnter={() => setHover(n)} onClick={() => setValue(value === n ? 0 : n)}
+            className="rounded p-0.5 transition hover:scale-110">
+            <Star className={clsx("h-6 w-6", n <= shown ? "fill-amber-400 text-amber-400" : "text-line-strong")} />
+          </button>
+        ))}
+      </div>
+      <span className="text-sm text-muted">{shown ? RATING_LABEL[shown] : "Sem nota"}</span>
+    </div>
+  );
+}
+
+export function ReportEditor({ report, feedback }: { report: R; feedback?: { rating: number | null; note: string } | null }) {
   const [state, action, pending] = useActionState<ReportFormState, FormData>(saveReport, {});
   return (
     <form onSubmit={submitKeepingValues(action)} className="card p-5 sm:p-6">
@@ -33,6 +58,14 @@ export function ReportEditor({ report }: { report: R }) {
           </div>
         ))}
       </div>
+      <section className="mt-8 rounded-xl border border-dashed border-line-strong bg-brand/[0.03] p-4 sm:p-5">
+        <h3 className="text-sm font-semibold text-ink">Avalie a análise da IA <span className="font-normal text-muted">(opcional, enviada ao finalizar)</span></h3>
+        <p className="mt-0.5 text-xs text-muted">Sua avaliação vai para a administração, que a transforma em aprendizados para as próximas análises de todos os pacientes. Não precisa repetir o que já corrigiu no texto: as diferenças entre a versão da IA e a sua ficam registradas.</p>
+        <div className="mt-3"><RatingInput defaultValue={feedback?.rating ?? null} /></div>
+        <textarea name="feedbackNote" rows={3} defaultValue={feedback?.note ?? ""} maxLength={4000} className="input mt-3 leading-relaxed"
+          placeholder="O que a IA errou ou deveria fazer diferente? Ex.: classificou como alterado um valor dentro da referência do laboratório; não comparou com o exame anterior." />
+      </section>
+
       {state.error && <p className="mt-4 rounded-lg bg-danger/10 px-4 py-3 text-sm text-danger">{state.error}</p>}
       {state.saved && !pending && <p className="mt-4 text-sm text-brand">Alterações salvas.</p>}
       <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

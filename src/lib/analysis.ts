@@ -8,6 +8,7 @@ import { age, formatDate } from "./format";
 import { inlineItems } from "./list-items";
 import type { AnalysisResult } from "./analysis-types";
 import { STATUS_LABEL } from "./analysis-types";
+import { lessonsFor, recordVersion, validatedReportsFor, type ValidatedReport } from "./learning";
 
 /** JSON Schema do structured output da Manus: todo objeto com additionalProperties=false e todos os campos em required. */
 const str = (description: string) => ({ type: "string", description });
@@ -64,6 +65,10 @@ export function buildPrompt(args: {
   patient: Awaited<ReturnType<typeof loadPatient>>;
   exams: { id: string; type: string; performedAt: Date; laboratory: string | null; notes: string | null; fileName: string }[];
   history: { date: Date; values: AnalysisResult["values"]; examDates: Record<string, string> }[];
+  /** Relatórios anteriores do paciente já finalizados (texto validado pelo profissional). */
+  validated?: ValidatedReport[];
+  /** Aprendizados aprovados pela administração a partir das correções de análises anteriores. */
+  lessons?: { text: string }[];
   instructions: string;
   agent: { name: string; prompt: string } | null;
   maxLength: number;
@@ -87,6 +92,13 @@ export function buildPrompt(args: {
     lines.push("", `INSTRUÇÕES DO AGENTE "${args.agent.name}" (siga junto com as regras acima; as regras acima prevalecem em caso de conflito)`, args.agent.prompt.trim());
   }
   if (args.instructions.trim()) lines.push("", "INSTRUÇÕES ADICIONAIS DA CLÍNICA", args.instructions.trim());
+  if (args.lessons?.length) {
+    lines.push(
+      "",
+      "APRENDIZADOS DA CLÍNICA (correções feitas por profissionais em análises anteriores e aprovadas pela administração; aplique-os sempre que couberem, sem contrariar as regras acima)",
+      ...args.lessons.map((l) => `- ${l.text}`),
+    );
+  }
   lines.push(
     "",
     "PACIENTE",
@@ -103,12 +115,28 @@ export function buildPrompt(args: {
   exams.forEach((e, i) => {
     lines.push(`${i + 1}. examId=${e.id} | tipo: ${e.type} | realizado em ${formatDate(e.performedAt)}${e.laboratory ? ` | laboratório: ${e.laboratory}` : ""} | arquivo: ${e.fileName}${e.notes ? ` | observações: ${e.notes}` : ""}`);
   });
-  lines.push("", "HISTÓRICO (valores de análises anteriores deste paciente)");
   const tail = "\n\nPreencha a saída estruturada com o resultado. Use os examId exatamente como informados acima.";
   // Só o histórico é cortado quando o texto passa do limite: instruções, paciente e lista de exames vão sempre inteiros.
   let text = lines.join("\n");
   // Caso extremo (histórico clínico enorme no cadastro): mantém o limite, como antes.
   if (text.length + tail.length > args.maxLength) return text.slice(0, args.maxLength - tail.length) + tail;
+
+  // Primeiro o que o profissional já validou: vale mais que os números soltos quando falta espaço.
+  const validated = args.validated ?? [];
+  if (validated.length) {
+    text += "\n\nRELATÓRIOS ANTERIORES VALIDADOS PELO PROFISSIONAL (mais recente primeiro; use para manter a continuidade do acompanhamento e não repetir o que já foi descartado)";
+    const clip = (s: string, n: number) => { const t = s.trim(); return t.length > n ? t.slice(0, n) + "…" : t || "—"; };
+    for (const v of validated) {
+      const block = `\n• Relatório finalizado em ${formatDate(v.date)}${v.by ? ` por ${v.by}` : ""}\n  Conclusão: ${clip(v.conclusion, 1500)}\n  Pontos de atenção: ${clip(v.attention, 1200)}\n  Conduta Aelon: ${clip(v.conduct, 1500)}`;
+      if (text.length + block.length + tail.length > args.maxLength) {
+        text += "\n(relatórios mais antigos omitidos por tamanho)";
+        break;
+      }
+      text += block;
+    }
+  }
+
+  text += "\n\nHISTÓRICO (valores de análises anteriores deste paciente)";
   if (!history.length) text += "\nNenhuma análise anterior registrada.";
   for (const h of history) {
     const vals = h.values.slice(0, 40).map((v) => `${v.name}: ${v.value}${v.unit ? " " + v.unit : ""} (${STATUS_LABEL[v.status] ?? v.status}, exame de ${h.examDates[v.examId] ?? "data não informada"})`);
@@ -172,7 +200,13 @@ export async function startAnalysis(analysisId: string) {
       values: ((p.result as AnalysisResult | null)?.values ?? []).filter((v) => !examIdsOf(analysis).includes(v.examId)),
       examDates: Object.fromEntries(p.exams.map((x) => [x.exam.id, formatDate(x.exam.performedAt)])),
     }));
-    const prompt = buildPrompt({ patient, exams, history, instructions: cfg.instructions, agent: analysis.agent, maxLength: PROMPT_MAX[analysis.provider] });
+    const [validated, lessons] = await Promise.all([
+      validatedReportsFor(patient.id, analysis.id),
+      lessonsFor(analysis.agentId, analysis.provider),
+    ]);
+    const prompt = buildPrompt({ patient, exams, history, validated, lessons, instructions: cfg.instructions, agent: analysis.agent, maxLength: PROMPT_MAX[analysis.provider] });
+    // Guarda o que foi usado, para saber depois de onde veio cada melhoria.
+    await db.analysis.update({ where: { id: analysisId }, data: { context: { lessonIds: lessons.map((l) => l.id), validatedReportIds: validated.map((v) => v.id) } } });
 
     if (analysis.provider === "CLAUDE") {
       const claude = await getClaudeConfig();
@@ -272,14 +306,15 @@ export async function completeAnalysis(analysisId: string, result: AnalysisResul
   const analysis = await db.analysis.findUniqueOrThrow({ where: { id: analysisId }, include: { patient: true, exams: { include: { exam: true } } } });
   const examById = Object.fromEntries(analysis.exams.map((x) => [x.exam.id, x.exam]));
   const report = buildReportText(result, (id) => examById[id]);
-  await db.$transaction([
-    db.analysis.update({ where: { id: analysisId }, data: { status: "COMPLETED", result: result as object, completedAt: new Date(), error: null } }),
-    db.report.upsert({
-      where: { analysisId },
-      create: { analysisId, title: `Relatório técnico · ${analysis.patient.name}`, ...report },
-      update: {},
-    }),
-  ]);
+  const title = `Relatório técnico · ${analysis.patient.name}`;
+  await db.$transaction(async (tx) => {
+    await tx.analysis.update({ where: { id: analysisId }, data: { status: "COMPLETED", result: result as object, completedAt: new Date(), error: null } });
+    const existing = await tx.report.findUnique({ where: { analysisId }, select: { id: true } });
+    if (existing) return;
+    // A versão 1 guarda o texto original da IA, antes de qualquer edição do profissional.
+    const created = await tx.report.create({ data: { analysisId, title, ...report } });
+    await recordVersion(tx, created.id, "AI", { title, ...report }, null);
+  });
 }
 
 export function buildReportText(r: AnalysisResult, examOf: (id: string) => { type: string; performedAt: Date } | undefined) {
