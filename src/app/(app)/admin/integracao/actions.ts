@@ -17,7 +17,6 @@ export async function saveIntegration(_: IntegrationState, fd: FormData): Promis
   const remove = fd.get("removeKey") === "on";
   const baseUrl = String(fd.get("baseUrl") ?? "").trim() || DEFAULT_BASE_URL;
   const agentProfile = String(fd.get("agentProfile") ?? "standard");
-  const instructions = String(fd.get("instructions") ?? "").slice(0, 4000);
   if (!AGENT_PROFILES.some((p) => p.value === agentProfile)) return { error: "Perfil de agente inválido." };
   try { new URL(baseUrl); } catch { return { error: "URL da API inválida." }; }
 
@@ -30,11 +29,21 @@ export async function saveIntegration(_: IntegrationState, fd: FormData): Promis
     apiKey: remove ? "" : apiKeyRaw || undefined,
     baseUrl,
     agentProfile,
-    instructions,
+    // As instruções têm formulário próprio (valem para Manus e Claude).
+    instructions: current.instructions,
     webhookToken: current.webhookToken ?? randomToken(24),
   });
   revalidatePath("/admin/integracao");
   return { ok: remove ? "Chave removida." : apiKeyRaw ? "Chave validada e configuração salva." : "Configuração salva." };
+}
+
+export async function saveInstructions(_: IntegrationState, fd: FormData): Promise<IntegrationState> {
+  await requireAdmin();
+  const instructions = String(fd.get("instructions") ?? "").slice(0, 4000);
+  const current = await getManusConfig();
+  await saveManusConfig({ ...current, apiKey: undefined, instructions, webhookToken: current.webhookToken ?? randomToken(24) });
+  revalidatePath("/admin/integracao");
+  return { ok: "Instruções salvas." };
 }
 
 export async function testIntegration(): Promise<IntegrationState> {
