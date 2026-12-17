@@ -12,13 +12,14 @@ export async function requestAnalysis(_: NewAnalysisState, fd: FormData): Promis
   const user = await requireUser();
   const patientId = String(fd.get("patientId") ?? "");
   const examIds = fd.getAll("examIds").map(String);
+  const agentId = String(fd.get("agentId") ?? "") || null;
   let id: string;
   try {
-    id = (await createAnalysis(patientId, examIds, user.id)).id;
+    id = (await createAnalysis(patientId, examIds, user.id, agentId)).id;
   } catch (e) {
     return { error: (e as Error).message };
   }
-  // O envio dos arquivos para a Manus roda depois da resposta, sem travar a tela.
+  // O envio dos arquivos para a IA (Manus ou Claude) roda depois da resposta, sem travar a tela.
   after(() => startAnalysis(id));
   redirect(`/analises/${id}`);
 }
@@ -36,7 +37,7 @@ export async function refreshAnalysis(id: string) {
 export async function retryAnalysis(fd: FormData) {
   await requireUser();
   const id = String(fd.get("id"));
-  await db.analysis.update({ where: { id }, data: { status: "PENDING", error: null, manusTaskId: null, manusTaskUrl: null, completedAt: null } });
+  await db.analysis.update({ where: { id }, data: { status: "PENDING", error: null, manusTaskId: null, manusTaskUrl: null, startedAt: null, completedAt: null } });
   after(() => startAnalysis(id));
   revalidatePath(`/analises/${id}`);
 }

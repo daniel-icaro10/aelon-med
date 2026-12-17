@@ -17,12 +17,13 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!p) return NextResponse.json({ error: "Paciente não encontrado." }, { status: 404 });
 
   const rows = [
-    ["Mês", "Data", "Categoria", "Tipo", "Arquivo", "Observações", "Analisado"],
+    ["Mês", "Data", "Categoria", "Tipo", "Laboratório", "Arquivo", "Observações", "Analisado"],
     ...p.exams.map((e) => [
       monthLabel(e.performedAt),
       e.category === "WHOOP" ? "" : formatDate(e.performedAt),
       e.category === "WHOOP" ? "WHOOP" : "Exame",
       e.type,
+      e.laboratory ?? "",
       e.fileName,
       e.notes ?? "",
       e.category === "WHOOP" ? "" : e._count.analyses > 0 ? "Sim" : "Não",

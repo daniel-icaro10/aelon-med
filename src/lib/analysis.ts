@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
-import { getManusConfig } from "./settings";
+import { getClaudeConfig, getManusConfig } from "./settings";
+import { CLAUDE_TIMEOUT_MS, runClaudeAnalysis } from "./claude";
 import { createTask, getTask, listMessages, uploadFile, ManusError } from "./manus";
 import { readStoredFile } from "./storage";
 import { age, formatDate } from "./format";
@@ -59,11 +60,13 @@ export const RESULT_SCHEMA = obj({
   conduct: str("Sugestão de conduta para o profissional revisar: orientações, exames complementares, encaminhamentos e periodicidade de acompanhamento. Não indique medicamentos nem doses."),
 });
 
-function buildPrompt(args: {
+export function buildPrompt(args: {
   patient: Awaited<ReturnType<typeof loadPatient>>;
-  exams: { id: string; type: string; performedAt: Date; notes: string | null; fileName: string }[];
+  exams: { id: string; type: string; performedAt: Date; laboratory: string | null; notes: string | null; fileName: string }[];
   history: { date: Date; values: AnalysisResult["values"]; examDates: Record<string, string> }[];
   instructions: string;
+  agent: { name: string; prompt: string } | null;
+  maxLength: number;
 }) {
   const { patient, exams, history } = args;
   const lines: string[] = [];
@@ -78,6 +81,13 @@ function buildPrompt(args: {
     "- O texto apoia a avaliação de um profissional de saúde: seja técnico e objetivo, não prescreva tratamento e não feche diagnóstico.",
     "- Em 'conduct', sugira a conduta como rascunho para o profissional revisar (orientações, exames complementares, encaminhamentos, acompanhamento), sem indicar medicamentos ou doses.",
     "- Não faça perguntas: conclua a tarefa com as informações disponíveis.",
+  );
+  // As instruções vêm antes dos dados: se o texto for cortado no limite de tamanho, perde-se histórico, não o pedido.
+  if (args.agent?.prompt.trim()) {
+    lines.push("", `INSTRUÇÕES DO AGENTE "${args.agent.name}" (siga junto com as regras acima; as regras acima prevalecem em caso de conflito)`, args.agent.prompt.trim());
+  }
+  if (args.instructions.trim()) lines.push("", "INSTRUÇÕES ADICIONAIS DA CLÍNICA", args.instructions.trim());
+  lines.push(
     "",
     "PACIENTE",
     `Nome: ${patient.name}`,
@@ -91,45 +101,63 @@ function buildPrompt(args: {
     "EXAMES ANEXADOS (na mesma ordem dos arquivos)",
   );
   exams.forEach((e, i) => {
-    lines.push(`${i + 1}. examId=${e.id} | tipo: ${e.type} | realizado em ${formatDate(e.performedAt)} | arquivo: ${e.fileName}${e.notes ? ` | observações: ${e.notes}` : ""}`);
+    lines.push(`${i + 1}. examId=${e.id} | tipo: ${e.type} | realizado em ${formatDate(e.performedAt)}${e.laboratory ? ` | laboratório: ${e.laboratory}` : ""} | arquivo: ${e.fileName}${e.notes ? ` | observações: ${e.notes}` : ""}`);
   });
   lines.push("", "HISTÓRICO (valores de análises anteriores deste paciente)");
-  if (!history.length) lines.push("Nenhuma análise anterior registrada.");
+  const tail = "\n\nPreencha a saída estruturada com o resultado. Use os examId exatamente como informados acima.";
+  // Só o histórico é cortado quando o texto passa do limite: instruções, paciente e lista de exames vão sempre inteiros.
+  let text = lines.join("\n");
+  // Caso extremo (histórico clínico enorme no cadastro): mantém o limite, como antes.
+  if (text.length + tail.length > args.maxLength) return text.slice(0, args.maxLength - tail.length) + tail;
+  if (!history.length) text += "\nNenhuma análise anterior registrada.";
   for (const h of history) {
     const vals = h.values.slice(0, 40).map((v) => `${v.name}: ${v.value}${v.unit ? " " + v.unit : ""} (${STATUS_LABEL[v.status] ?? v.status}, exame de ${h.examDates[v.examId] ?? "data não informada"})`);
-    lines.push(`Análise de ${formatDate(h.date)}: ${vals.join("; ") || "sem valores"}`);
+    const line = `\nAnálise de ${formatDate(h.date)}: ${vals.join("; ") || "sem valores"}`;
+    if (text.length + line.length + tail.length > args.maxLength) {
+      text += "\n(histórico mais antigo omitido por tamanho)";
+      break;
+    }
+    text += line;
   }
-  if (args.instructions.trim()) lines.push("", "INSTRUÇÕES ADICIONAIS DA CLÍNICA", args.instructions.trim());
-  lines.push("", "Preencha a saída estruturada com o resultado. Use os examId exatamente como informados acima.");
-  return lines.join("\n").slice(0, 18_000);
+  return text + tail;
 }
+
+/** Limite do texto do pedido: a Manus recebe um texto mais curto; o Claude lê bem mais. */
+export const PROMPT_MAX = { MANUS: 18_000, CLAUDE: 100_000 } as const;
 
 const loadPatient = (id: string) => db.patient.findUniqueOrThrow({ where: { id } });
 
-export async function createAnalysis(patientId: string, examIds: string[], userId: string) {
+/** agentId vazio = análise padrão, feita pela Manus com a configuração da integração. */
+export async function createAnalysis(patientId: string, examIds: string[], userId: string, agentId?: string | null) {
   if (!examIds.length) throw new Error("Selecione ao menos um exame.");
   const exams = await db.exam.findMany({ where: { id: { in: examIds }, patientId, category: "EXAM" } });
   if (exams.length !== examIds.length) throw new Error("Exame inválido para este paciente.");
+  const agent = agentId ? await db.agent.findFirst({ where: { id: agentId, active: true } }) : null;
+  if (agentId && !agent) throw new Error("O agente escolhido não existe mais ou está desativado.");
   return db.analysis.create({
     data: {
       patientId,
       createdById: userId,
       status: "PENDING",
+      provider: agent?.provider ?? "MANUS",
+      agentId: agent?.id ?? null,
+      agentName: agent?.name ?? null,
       exams: { create: exams.map((e) => ({ examId: e.id })) },
     },
   });
 }
 
-/** Envia arquivos e dados para a Manus e cria a tarefa. */
+/**
+ * Monta o pedido (dados do paciente, histórico, prompt do agente) e o envia para a IA do agente:
+ * na Manus cria uma tarefa acompanhada por syncAnalysis; no Claude espera a resposta e já grava o resultado.
+ */
 export async function startAnalysis(analysisId: string) {
   const cfg = await getManusConfig();
   const analysis = await db.analysis.findUniqueOrThrow({
     where: { id: analysisId },
-    include: { exams: { include: { exam: true } } },
+    include: { exams: { include: { exam: true } }, agent: true },
   });
   try {
-    if (!cfg.apiKey) throw new Error("A integração com a Manus não está configurada. Um administrador deve cadastrar a chave em Administração › Integração.");
-    const conn = { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl };
     const patient = await loadPatient(analysis.patientId);
     const exams = analysis.exams.map((x) => x.exam).sort((a, b) => a.performedAt.getTime() - b.performedAt.getTime());
 
@@ -144,18 +172,44 @@ export async function startAnalysis(analysisId: string) {
       values: ((p.result as AnalysisResult | null)?.values ?? []).filter((v) => !examIdsOf(analysis).includes(v.examId)),
       examDates: Object.fromEntries(p.exams.map((x) => [x.exam.id, formatDate(x.exam.performedAt)])),
     }));
+    const prompt = buildPrompt({ patient, exams, history, instructions: cfg.instructions, agent: analysis.agent, maxLength: PROMPT_MAX[analysis.provider] });
 
+    if (analysis.provider === "CLAUDE") {
+      const claude = await getClaudeConfig();
+      if (!claude.apiKey) throw new Error("A integração com o Claude não está configurada. Um administrador deve cadastrar a chave em Administração › Integração.");
+      await db.analysis.update({
+        where: { id: analysisId },
+        data: { status: "RUNNING", agentProfile: claude.model, startedAt: new Date(), error: null },
+      });
+      const files = [];
+      for (const e of exams) files.push({ fileName: e.fileName, mimeType: e.mimeType, data: await readStoredFile(e.storageKey) });
+      const result = await runClaudeAnalysis<AnalysisResult>(
+        { apiKey: claude.apiKey, model: claude.model, effort: claude.effort },
+        {
+          system: "Você é um assistente de análise técnica de exames médicos da plataforma Aelon Análise Médica. Responda em português do Brasil, somente no formato estruturado pedido.",
+          prompt,
+          files,
+          schema: RESULT_SCHEMA,
+        },
+      );
+      // A análise pode ter sido excluída ou refeita enquanto o Claude respondia.
+      const current = await db.analysis.findUnique({ where: { id: analysisId }, select: { status: true } });
+      if (current?.status === "RUNNING") await completeAnalysis(analysisId, result);
+      return;
+    }
+
+    if (!cfg.apiKey) throw new Error("A integração com a Manus não está configurada. Um administrador deve cadastrar a chave em Administração › Integração.");
+    const conn = { apiKey: cfg.apiKey, baseUrl: cfg.baseUrl };
     const fileParts = [];
     for (const e of exams) {
       const data = await readStoredFile(e.storageKey);
       const fileId = await uploadFile(conn, e.fileName, data);
       fileParts.push({ type: "file" as const, file_id: fileId, filename: e.fileName });
     }
-    const prompt = buildPrompt({ patient, exams, history, instructions: cfg.instructions });
     const task = await createTask(conn, {
       content: [{ type: "text", text: prompt }, ...fileParts],
       agentProfile: cfg.agentProfile,
-      title: `Aelon · Análise ${patient.name.split(" ")[0]} · ${formatDate(new Date())}`,
+      title: `Aelon · ${analysis.agent ? analysis.agent.name.slice(0, 40) + " · " : ""}Análise ${patient.name.split(" ")[0]} · ${formatDate(new Date())}`,
       schema: RESULT_SCHEMA,
     });
     await db.analysis.update({
@@ -163,15 +217,24 @@ export async function startAnalysis(analysisId: string) {
       data: { status: "RUNNING", manusTaskId: task.task_id, manusTaskUrl: task.task_url, agentProfile: cfg.agentProfile, startedAt: new Date(), error: null },
     });
   } catch (e) {
-    await db.analysis.update({ where: { id: analysisId }, data: { status: "FAILED", error: (e as Error).message } });
+    await db.analysis.updateMany({ where: { id: analysisId }, data: { status: "FAILED", error: (e as Error).message, completedAt: new Date() } });
   }
 }
+
+/** Passado este tempo sem resposta, a análise pelo Claude é dada como perdida (a chamada é cancelada aos 25 min). */
+const CLAUDE_STALE_MS = CLAUDE_TIMEOUT_MS + 5 * 60 * 1000;
 
 const examIdsOf = (a: { exams: { examId: string }[] }) => a.exams.map((x) => x.examId);
 
 /** Consulta a Manus e, se a tarefa terminou, grava o resultado e gera o rascunho do relatório. */
 export async function syncAnalysis(analysisId: string) {
   const analysis = await db.analysis.findUniqueOrThrow({ where: { id: analysisId } });
+  if (analysis.status === "RUNNING" && analysis.provider === "CLAUDE") {
+    // O Claude responde dentro do próprio servidor; se ele reiniciou no meio, a análise ficaria parada para sempre.
+    const startedAt = analysis.startedAt?.getTime() ?? analysis.createdAt.getTime();
+    if (Date.now() - startedAt > CLAUDE_STALE_MS) return fail(analysisId, "A análise pelo Claude não terminou no tempo esperado (o servidor pode ter reiniciado). Tente novamente.");
+    return "RUNNING";
+  }
   if (analysis.status !== "RUNNING" || !analysis.manusTaskId) return analysis.status;
   const cfg = await getManusConfig();
   if (!cfg.apiKey) return analysis.status;

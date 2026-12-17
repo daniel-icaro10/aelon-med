@@ -1,13 +1,19 @@
 "use client";
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { BrainCircuit } from "lucide-react";
+import { PROVIDER_LABEL } from "@/lib/agents";
 import { requestAnalysis, type NewAnalysisState } from "../actions";
 
 type Exam = { id: string; type: string; date: string; fileName: string; analyzed: boolean };
+type Agent = { id: string; name: string; description: string | null; provider: "MANUS" | "CLAUDE" };
 
-export function NewAnalysisForm({ patientId, exams }: { patientId: string; exams: Exam[] }) {
+export function NewAnalysisForm({ patientId, exams, agents, configured }: { patientId: string; exams: Exam[]; agents: Agent[]; configured: Record<"MANUS" | "CLAUDE", boolean> }) {
   const [state, action, pending] = useActionState<NewAnalysisState, FormData>(requestAnalysis, {});
   const [selected, setSelected] = useState<string[]>([]);
+  const [agentId, setAgentId] = useState("");
+  const agent = agents.find((a) => a.id === agentId);
+  const provider = agent?.provider ?? "MANUS";
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   return (
     <form action={action}>
@@ -35,6 +41,18 @@ export function NewAnalysisForm({ patientId, exams }: { patientId: string; exams
           ))}
         </ul>
       </div>
+      <section className="card mt-5 p-5">
+        <label className="label" htmlFor="agentId">Agente da análise</label>
+        <select id="agentId" name="agentId" value={agentId} onChange={(e) => setAgentId(e.target.value)} className="input">
+          <option value="">Padrão: Manus IA com as instruções da integração</option>
+          {agents.map((a) => <option key={a.id} value={a.id}>{`${a.name} · ${PROVIDER_LABEL[a.provider]}`}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-muted">
+          {agent?.description ?? (agents.length ? "O prompt do agente é enviado junto com os dados do paciente e os laudos." : "")}
+          {!agents.length && <>Nenhum agente criado. <Link href="/agentes/novo" className="font-medium text-brand hover:underline">Criar agente</Link></>}
+        </p>
+        {!configured[provider] && <p className="mt-2 text-xs font-medium text-warn">A chave da API {provider === "CLAUDE" ? "do Claude" : "da Manus"} não está cadastrada: a análise vai falhar até um administrador configurar em Administração › Integração.</p>}
+      </section>
       <p className="mt-3 text-xs text-muted">Selecione os exames que deseja comparar. Inclua datas diferentes para ver a evolução. Os valores de análises anteriores deste paciente também são enviados como histórico.</p>
       {state.error && <p className="mt-4 rounded-lg bg-danger/10 px-4 py-3 text-sm text-danger">{state.error}</p>}
       <div className="mt-5 flex justify-end">

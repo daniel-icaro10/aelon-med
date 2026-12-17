@@ -69,7 +69,7 @@ export function IntegrationForm(p: Props) {
             <label className="label">Instruções adicionais para a análise</label>
             <textarea name="instructions" rows={5} defaultValue={p.instructions} className="input"
               placeholder="Ex.: Destaque sempre função renal em pacientes acima de 60 anos. Use linguagem técnica para médicos cardiologistas." />
-            <p className="mt-1 text-xs text-muted">Enviadas em toda análise, junto com as regras padrão do sistema.</p>
+            <p className="mt-1 text-xs text-muted">Enviadas em toda análise (Manus e Claude), junto com as regras padrão do sistema e o prompt do agente escolhido.</p>
           </div>
         </div>
       </section>

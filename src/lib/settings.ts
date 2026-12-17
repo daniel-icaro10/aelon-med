@@ -67,3 +67,57 @@ export function maskKey(key: string | null) {
   if (!key) return null;
   return key.length <= 8 ? "••••" : `${key.slice(0, 4)}••••••••${key.slice(-4)}`;
 }
+
+// ---------- Claude (Anthropic) ----------
+
+export const CLAUDE_MODELS = [
+  { value: "claude-opus-5-5", label: "Claude Opus 5.5: análise mais completa (padrão)" },
+  { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5: equilíbrio entre custo e profundidade" },
+  { value: "claude-haiku-5-5", label: "Claude Haiku 5.5: mais rápido e econômico" },
+] as const;
+export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
+
+export const CLAUDE_EFFORTS = [
+  { value: "medium", label: "Média: mais rápida" },
+  { value: "high", label: "Alta: equilíbrio (padrão)" },
+  { value: "xhigh", label: "Muito alta: mais cuidadosa e mais cara" },
+] as const;
+export const DEFAULT_CLAUDE_EFFORT = "high";
+
+export type ClaudeConfig = {
+  apiKey: string | null;
+  /** "banco" quando a chave foi cadastrada na tela; "ambiente" quando vem de ANTHROPIC_API_KEY. */
+  keySource: "banco" | "ambiente" | null;
+  model: string;
+  effort: string;
+};
+
+const C = { apiKey: "claude.apiKey", model: "claude.model", effort: "claude.effort" } as const;
+
+export async function getClaudeConfig(): Promise<ClaudeConfig> {
+  const rows = await db.setting.findMany({ where: { key: { in: Object.values(C) } } });
+  const get = (k: string) => rows.find((r) => r.key === k)?.value ?? null;
+  let apiKey: string | null = null;
+  const enc = get(C.apiKey);
+  if (enc) {
+    try { apiKey = decrypt(enc); } catch { apiKey = null; }
+  }
+  const envKey = process.env.ANTHROPIC_API_KEY?.trim() || null;
+  const model = get(C.model);
+  const effort = get(C.effort);
+  return {
+    apiKey: apiKey ?? envKey,
+    keySource: apiKey ? "banco" : envKey ? "ambiente" : null,
+    model: CLAUDE_MODELS.some((m) => m.value === model) ? model! : DEFAULT_CLAUDE_MODEL,
+    effort: CLAUDE_EFFORTS.some((e) => e.value === effort) ? effort! : DEFAULT_CLAUDE_EFFORT,
+  };
+}
+
+export async function saveClaudeConfig(input: { apiKey?: string | null; model: string; effort: string }) {
+  const upsert = (key: string, value: string) =>
+    db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  const ops = [upsert(C.model, input.model), upsert(C.effort, input.effort)];
+  if (input.apiKey === "") ops.push(db.setting.deleteMany({ where: { key: C.apiKey } }) as never);
+  else if (input.apiKey) ops.push(upsert(C.apiKey, encrypt(input.apiKey)));
+  await db.$transaction(ops);
+}

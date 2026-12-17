@@ -4,6 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { getManusConfig } from "@/lib/settings";
 import { syncAnalysis } from "@/lib/analysis";
+import { syncIdentification } from "@/lib/identify";
 
 /**
  * Recebe eventos da Manus (task_stopped etc.). A Manus não documenta assinatura,
@@ -22,6 +23,7 @@ export async function POST(req: Request) {
   if (body?.event_type === "task_stopped" && taskId) {
     const analysis = await db.analysis.findFirst({ where: { manusTaskId: taskId }, select: { id: true } });
     if (analysis) after(() => syncAnalysis(analysis.id).then(() => undefined));
+    else if (await db.exam.findFirst({ where: { identifyTaskId: taskId }, select: { id: true } })) after(() => syncIdentification(taskId));
   }
   return NextResponse.json({ ok: true });
 }

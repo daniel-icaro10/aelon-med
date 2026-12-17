@@ -52,36 +52,26 @@ export function ExamUpload({ patientId, category = "EXAM" }: { patientId: string
         <input type="hidden" name="patientId" value={patientId} />
         <input type="hidden" name="category" value={category} />
         <div className="grid gap-4 sm:grid-cols-2">
-          {whoop ? (
-            <div className="sm:col-span-2">
-              <label className="label">Mês dos dados *</label>
-              <input name="performedMonth" type="month" required className="input" max={today.slice(0, 7)} value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-          ) : (
+          {whoop && (
             <>
               <div className="sm:col-span-2">
-                <label className="label">Tipo de exame *</label>
-                <input name="type" list="exam-types" required className="input" placeholder="Ex.: Hemograma completo" />
-                <datalist id="exam-types">{EXAM_TYPES.map((t) => <option key={t} value={t} />)}</datalist>
+                <label className="label">Mês dos dados *</label>
+                <input name="performedMonth" type="month" required className="input" max={today.slice(0, 7)} value={date} onChange={(e) => setDate(e.target.value)} />
               </div>
-              <div className="sm:col-span-2">
-                <label className="label">Data de realização *</label>
-                <input name="performedAt" type="date" required className="input" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
-              </div>
+              {date && (
+                <p className="sm:col-span-2 -mt-2 flex items-center gap-1.5 text-sm text-brand">
+                  <CalendarDays className="h-4 w-4" />Vai entrar em <strong>{monthLabel(date)}</strong>
+                </p>
+              )}
+              <div className="sm:col-span-2"><label className="label">Observações</label><textarea name="notes" rows={2} className="input" placeholder="Período, contexto…" /></div>
             </>
           )}
-          {date && (
-            <p className="sm:col-span-2 -mt-2 flex items-center gap-1.5 text-sm text-brand">
-              <CalendarDays className="h-4 w-4" />Vai entrar em <strong>{monthLabel(date)}</strong>
-            </p>
-          )}
-          <div className="sm:col-span-2"><label className="label">Observações</label><textarea name="notes" rows={2} className="input" placeholder={whoop ? "Período, contexto…" : "Laboratório, jejum, contexto…"} /></div>
           <div className="sm:col-span-2">
-            <label className="label">Arquivos ({whoop ? "CSV, PDF, JPG ou PNG" : "PDF, JPG ou PNG"}) *</label>
+            {whoop && <label className="label">Arquivos (CSV, PDF, JPG ou PNG) *</label>}
             <button type="button" onClick={() => inputRef.current?.click()}
               className="flex w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-line-strong px-4 py-6 text-sm text-muted hover:border-line-strong hover:bg-brand/5">
               <Upload className="mb-2 h-5 w-5 text-brand" />
-              Clique para selecionar · até 25 MB por arquivo
+              Clique para selecionar · {whoop ? "CSV, PDF, JPG ou PNG" : "PDF, JPG ou PNG"} · até 25 MB
             </button>
             <input ref={inputRef} type="file" multiple hidden
               accept={whoop ? ".csv,text/csv,application/pdf,image/jpeg,image/png" : "application/pdf,image/jpeg,image/png"}
@@ -96,7 +86,7 @@ export function ExamUpload({ patientId, category = "EXAM" }: { patientId: string
                 ))}
               </ul>
             )}
-            <p className="mt-1 text-xs text-muted">{whoop ? "Os arquivos ficam no mês escolhido." : "Cada arquivo vira um exame com o tipo e a data informados."}</p>
+            <p className="mt-1 text-xs text-muted">{whoop ? "Os arquivos ficam no mês escolhido." : "Tipo, data e laboratório são lidos do próprio arquivo, em alguns minutos."}</p>
           </div>
         </div>
         {error && <p className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}

@@ -7,6 +7,7 @@ import { AnalysisBadge, Card, DefinitionList, EmptyState, PageHeader, ReportBadg
 import { ConfirmButton } from "@/components/confirm-button";
 import { ExamUpload } from "./exam-upload";
 import { MonthlyFiles, type MonthlyItem } from "./monthly-files";
+import { IdentificationPoller } from "./identification-poller";
 import { deletePatient } from "../actions";
 import { splitItems } from "@/lib/list-items";
 
@@ -24,12 +25,15 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
   const toItem = (e: (typeof p.exams)[number]): MonthlyItem => ({
     id: e.id, type: e.type, date: e.performedAt.toISOString(), fileName: e.fileName, sizeBytes: e.sizeBytes,
     mimeType: e.mimeType, notes: e.notes, analyzed: e._count.analyses > 0,
+    laboratory: e.laboratory, identifyStatus: e.identifyStatus, identifyError: e.identifyError,
   });
+  const identifying = p.exams.filter((e) => e.identifyStatus === "PENDING" || e.identifyStatus === "RUNNING").length;
   const exams = p.exams.filter((e) => e.category === "EXAM").map(toItem);
   const whoop = p.exams.filter((e) => e.category === "WHOOP").map(toItem);
 
   return (
     <>
+      <IdentificationPoller patientId={p.id} pending={identifying} />
       <PageHeader
         back={{ href: "/pacientes", label: "Pacientes" }}
         title={p.name}

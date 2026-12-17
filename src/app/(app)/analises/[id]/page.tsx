@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { ExternalLink, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { Alert, AnalysisBadge, Card, PageHeader } from "@/components/ui";
+import { Alert, AnalysisBadge, Badge, Card, PageHeader } from "@/components/ui";
+import { PROVIDER_LABEL } from "@/lib/agents";
 import { ConfirmButton } from "@/components/confirm-button";
 import { AnalysisPoller } from "./poller";
 import { deleteAnalysis, retryAnalysis } from "../actions";
@@ -25,7 +26,10 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
       <AnalysisPoller id={a.id} status={a.status} />
       <PageHeader back={{ href: `/pacientes/${a.patient.id}`, label: a.patient.name }} title="Análise"
         subtitle={`Solicitada em ${formatDateTime(a.createdAt)}${a.createdBy ? ` por ${a.createdBy.name}` : ""}`}
-        actions={<AnalysisBadge status={a.status} />} />
+        actions={<>
+          <Badge tone={a.provider === "CLAUDE" ? "brand" : "blue"}>{a.agentName ? `${a.agentName} · ` : ""}{PROVIDER_LABEL[a.provider]}</Badge>
+          <AnalysisBadge status={a.status} />
+        </>} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
@@ -35,7 +39,7 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
                 <div className="absolute inset-0 animate-ping rounded-full bg-brand/30 opacity-60" />
                 <div className="relative rounded-full bg-brand/10 p-4 text-brand"><Loader2 className="h-7 w-7 animate-spin" /></div>
               </div>
-              <h2 className="text-lg font-semibold">{a.status === "PENDING" ? "Enviando exames para análise…" : "Os exames estão sendo analisados"}</h2>
+              <h2 className="text-lg font-semibold">{a.status === "PENDING" ? "Enviando exames para análise…" : `Os exames estão sendo analisados ${a.provider === "CLAUDE" ? "pelo Claude" : "pela Manus"}`}</h2>
               <p className="mt-2 max-w-md text-sm text-muted">
                 A leitura costuma levar alguns minutos, conforme a quantidade de arquivos. Você pode sair desta tela: o relatório fica disponível no histórico de análises assim que terminar.
               </p>

@@ -30,6 +30,20 @@ enum ExamCategory {
   WHOOP
 }
 
+// Leitura automática de tipo, data e laboratório do exame, feita pela Manus logo após o upload.
+enum IdentifyStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+// IA que executa a análise de um agente.
+enum AgentProvider {
+  MANUS
+  CLAUDE
+}
+
 model User {
   id           String     @id @default(cuid())
   name         String
@@ -41,6 +55,7 @@ model User {
   updatedAt    DateTime   @updatedAt
   sessions     Session[]
   analyses     Analysis[]
+  agents       Agent[]
 }
 
 model Session {
@@ -79,10 +94,14 @@ model Exam {
   id          String         @id @default(cuid())
   patientId   String
   patient     Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  category    ExamCategory   @default(EXAM)
-  type        String
-  performedAt DateTime
-  notes       String?
+  category       ExamCategory   @default(EXAM)
+  type           String
+  performedAt    DateTime
+  laboratory     String?
+  notes          String?
+  identifyStatus IdentifyStatus @default(DONE)
+  identifyTaskId String?
+  identifyError  String?
   fileName    String
   mimeType    String
   sizeBytes   Int
@@ -91,6 +110,7 @@ model Exam {
   analyses    AnalysisExam[]
 
   @@index([patientId, category, performedAt])
+  @@index([identifyTaskId])
 }
 
 model Analysis {
@@ -103,6 +123,10 @@ model Analysis {
   manusTaskId  String?
   manusTaskUrl String?
   agentProfile String?
+  provider     AgentProvider  @default(MANUS)
+  agentId      String?
+  agent        Agent?         @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  agentName    String?        // nome do agente no momento da análise (fica mesmo se o agente for excluído)
   error        String?
   result       Json?
   startedAt    DateTime?
@@ -114,6 +138,23 @@ model Analysis {
 
   @@index([patientId, createdAt])
   @@index([status])
+}
+
+// Agente de análise: um prompt próprio executado pela IA escolhida (Manus ou Claude).
+model Agent {
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  provider    AgentProvider
+  prompt      String
+  active      Boolean       @default(true)
+  createdById String?
+  createdBy   User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  analyses    Analysis[]
+
+  @@index([active, name])
 }
 
 model AnalysisExam {

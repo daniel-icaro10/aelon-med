@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import clsx from "clsx";
-import { ChevronLeft, ChevronRight, Eye, FileImage, FileSpreadsheet, FileText, Trash2, X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Eye, FileImage, FileSpreadsheet, FileText, Loader2, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { formatBytes, formatDate, monthLabel, MONTHS } from "@/lib/format";
 import { EmptyState } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
-import { deleteExam } from "./exam-actions";
+import { deleteExam, retryIdentification } from "./exam-actions";
 
 export type MonthlyItem = {
   id: string;
@@ -17,6 +17,9 @@ export type MonthlyItem = {
   mimeType: string;
   notes: string | null;
   analyzed: boolean;
+  laboratory: string | null;
+  identifyStatus: "PENDING" | "RUNNING" | "DONE" | "FAILED";
+  identifyError: string | null;
 };
 
 const ym = (iso: string) => ({ year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) - 1 });
@@ -89,7 +92,9 @@ export function MonthlyFiles({ items, emptyTitle, emptyText, showDate = true }: 
         <EmptyState icon={<FileText className="h-5 w-5" />} title={emptyTitle} text={emptyText} />
       ) : (
         <ul className="divide-y divide-line">
-          {visible.map((e) => (
+          {visible.map((e) => {
+            const identifying = e.identifyStatus === "PENDING" || e.identifyStatus === "RUNNING";
+            return (
             <li key={e.id} className="flex items-center gap-3 px-5 py-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-canvas text-muted">
                 {e.mimeType === "application/pdf" ? <FileText className="h-5 w-5" /> : e.mimeType === "text/csv" ? <FileSpreadsheet className="h-5 w-5" /> : <FileImage className="h-5 w-5" />}
@@ -97,10 +102,22 @@ export function MonthlyFiles({ items, emptyTitle, emptyText, showDate = true }: 
               <div className="min-w-0 flex-1">
                 <Link href={`/exames/${e.id}`} className="block truncate text-sm font-medium hover:text-brand">{e.type}</Link>
                 <p className="truncate text-xs text-muted">
-                  {showDate ? `Realizado em ${formatDate(e.date)}` : monthLabel(e.date)} · {e.fileName} · {formatBytes(e.sizeBytes)}
+                  {identifying ? `Enviado em ${formatDate(e.date)}` : showDate ? `Realizado em ${formatDate(e.date)}` : monthLabel(e.date)}
+                  {e.laboratory ? ` · ${e.laboratory}` : ""} · {e.fileName} · {formatBytes(e.sizeBytes)}
                 </p>
+                {identifying && <p className="mt-0.5 flex items-center gap-1 text-xs text-brand"><Loader2 className="h-3 w-3 animate-spin" />Lendo tipo, data e laboratório do arquivo…</p>}
+                {e.identifyStatus === "FAILED" && (
+                  <p className="mt-0.5 flex items-start gap-1 text-xs text-warn"><AlertTriangle className="mt-px h-3 w-3 shrink-0" /><span>{e.identifyError ?? "Não foi possível identificar o exame."} Corrija à mão ou tente de novo.</span></p>
+                )}
                 {e.notes && <p className="mt-0.5 truncate text-xs text-muted">{e.notes}</p>}
               </div>
+              {e.identifyStatus === "FAILED" && (
+                <form action={retryIdentification}>
+                  <input type="hidden" name="id" value={e.id} />
+                  <button className="btn-ghost px-2" title="Tentar identificar de novo"><RotateCcw className="h-4 w-4" /></button>
+                </form>
+              )}
+              {e.identifyStatus === "FAILED" && <Link href={`/exames/${e.id}#editar`} className="btn-ghost px-2" title="Corrigir à mão"><Pencil className="h-4 w-4" /></Link>}
               {e.analyzed && <span className="hidden text-xs text-brand sm:inline">Analisado</span>}
               <Link href={`/exames/${e.id}`} className="btn-ghost px-2" title="Visualizar"><Eye className="h-4 w-4" /></Link>
               <form action={deleteExam}>
@@ -108,7 +125,8 @@ export function MonthlyFiles({ items, emptyTitle, emptyText, showDate = true }: 
                 <ConfirmButton message="Excluir este arquivo?" className="btn-ghost px-2 hover:text-danger" title="Excluir"><Trash2 className="h-4 w-4" /></ConfirmButton>
               </form>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </>
