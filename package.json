@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "start:render": "prisma migrate deploy && prisma db seed && next start",
+    "start:prod": "next start -p ${PORT:-3001}",
     "lint": "eslint",
     "postinstall": "prisma generate",
     "db:start": "node scripts/db-local.mjs start",

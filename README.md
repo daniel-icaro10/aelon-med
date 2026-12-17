@@ -58,6 +58,35 @@ Limites do plano gratuito:
 
 Não apague nem regenere o `APP_SECRET` depois de salvar a chave da Manus.
 
+## Deploy na VPS
+Produção em **https://med.aelonapp.com.br**, numa VPS Hostinger (Ubuntu 24.04 + CloudPanel) que também hospeda outros sites. Não mexa nos sites, vhosts ou bancos deles.
+
+| Item | Valor |
+|---|---|
+| Site no CloudPanel | `med.aelonapp.com.br` (Node.js 22), usuário do site `aelonmed` |
+| Pasta do app | `/home/aelonmed/htdocs/med.aelonapp.com.br` |
+| Porta interna | `3001` (definida em `PORT` no `.env`; o nginx do CloudPanel faz o proxy) |
+| Processo | PM2, app `aelon-med` (`ecosystem.config.cjs`), rodando como `aelonmed` |
+| Banco | PostgreSQL local (só `localhost`), usuário e banco `aelonmed` |
+| Segredos | `.env` na pasta do app (modelo: `.env.production.example`) |
+| Backup | `pg_dump -Fc` diário às 03:15 em `/home/aelonmed/backups/`, mantendo 7 dias |
+
+### Atualizar (deploy)
+```bash
+ssh root@179.236.251.110
+sudo -iu aelonmed
+cd ~/htdocs/med.aelonapp.com.br && bash scripts/deploy.sh
+```
+O script é idempotente: `git pull` → `npm ci` → `prisma migrate deploy` → `npm run build` → `pm2 reload`. O servidor segue o branch que estiver em uso na pasta (`git branch`).
+
+### Observações
+- **Porta:** o Next não lê `PORT` do `.env` (o servidor sobe antes). Quem passa a porta é o `ecosystem.config.cjs`, que lê o `.env`. Para trocar de porta, mude `PORT` no `.env` e a porta do site no CloudPanel, e rode o deploy.
+- **Uploads:** cada arquivo de exame vai até 25 MB. O formulário manda todos numa requisição só, limitada a 64 MB pelo nginx (`client_max_body_size` global do CloudPanel) e pelo `proxyClientMaxBodySize` do `next.config.ts`. Mantenha os dois iguais.
+- **Cookie de sessão:** é `secure` em produção. Funciona porque o nginx termina o HTTPS e repassa `Host`/`X-Forwarded-*` (vhost padrão do CloudPanel para Node).
+- **Reboot:** o `pm2 startup` cria o serviço `pm2-aelonmed` no systemd, e ele restaura os processos salvos com `pm2 save`.
+- **Restaurar backup:** `pg_restore --clean --if-exists -d aelonmed <arquivo.dump>` (como `aelonmed`, com a senha do `DATABASE_URL`).
+- Não troque o `APP_SECRET`: as chaves da Manus/Claude salvas no banco dependem dele.
+
 ## Produção (outros provedores)
 - `npm run build && npm start` atrás de um proxy HTTPS (o cookie de sessão é `secure` em produção).
 - `DATABASE_URL` para o Postgres gerenciado; `npm run db:migrate` a cada deploy.
