@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { REPORT_FIELDS, normalizeText, recordVersion, type ReportText } from "@/lib/learning";
+import { responsiblesFromForm } from "@/lib/responsibles";
 
 export type ReportFormState = { error?: string; saved?: number };
 
@@ -15,6 +16,7 @@ export async function saveReport(_: ReportFormState, fd: FormData): Promise<Repo
   if (report.status === "FINAL") return { error: "Relatório já finalizado. Reabra para editar." };
   const data = Object.fromEntries(REPORT_FIELDS.map((f) => [f, normalizeText(String(fd.get(f) ?? "")).trim()])) as ReportText;
   if (!data.title) return { error: "Informe o título do relatório." };
+  const responsibles = responsiblesFromForm(fd);
 
   // Avaliação da IA: opcional, só vale na finalização.
   const ratingRaw = Number(fd.get("rating") ?? 0);
@@ -25,7 +27,7 @@ export async function saveReport(_: ReportFormState, fd: FormData): Promise<Repo
     // Relatórios de antes do histórico não têm a versão da IA: a primeira gravação vira a base.
     await tx.report.update({
       where: { id },
-      data: { ...data, ...(finalize ? { status: "FINAL", finalizedAt: new Date(), finalizedBy: user.name } : {}) },
+      data: { ...data, responsibles, ...(finalize ? { status: "FINAL", finalizedAt: new Date(), finalizedBy: user.name } : {}) },
     });
     await recordVersion(tx, id, finalize ? "FINAL" : "SAVED", data, user.name);
     if (finalize && (rating || note)) {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileDown, LockOpen, ExternalLink, GitCompareArrows, Star } from "lucide-react";
+import { FileDown, FileText, LockOpen, ExternalLink, GitCompareArrows, Star } from "lucide-react";
 import { db } from "@/lib/db";
 import { age, formatCpf, formatDate, formatDateTime } from "@/lib/format";
 import type { AnalysisResult } from "@/lib/analysis-types";
@@ -9,6 +9,8 @@ import { AttentionList, ComparisonTable, ValuesTable } from "@/components/result
 import { ReportEditor } from "./report-editor";
 import { reopenReport } from "../actions";
 import { inlineItems } from "@/lib/list-items";
+import { crmLabel, parseResponsibles } from "@/lib/responsibles";
+import { getDefaultResponsibles } from "@/lib/letterhead";
 
 export const metadata = { title: "Relatório" };
 
@@ -27,6 +29,9 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const result = r.analysis.result as AnalysisResult | null;
   const exams = r.analysis.exams.map((x) => x.exam).sort((a, b) => b.performedAt.getTime() - a.performedAt.getTime());
   const ctx = (r.analysis.context ?? null) as { lessonIds?: string[]; validatedReportIds?: string[] } | null;
+  const responsibles = parseResponsibles(r.responsibles);
+  // Rascunho sem médicos ainda: começa com os médicos padrão da tela Personalizar.
+  const editorResponsibles = r.status === "DRAFT" && !responsibles.length ? await getDefaultResponsibles() : responsibles;
   const flaggedCount = result?.values.filter((v) => v.status !== "normal" && v.status !== "indeterminado").length ?? 0;
 
   return (
@@ -40,6 +45,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             {r.status === "FINAL" && (
               <form action={reopenReport}><input type="hidden" name="id" value={r.id} /><button className="btn-secondary"><LockOpen className="h-4 w-4" />Reabrir para edição</button></form>
             )}
+            <a href={`/api/reports/${r.id}/docx`} className="btn-secondary"><FileText className="h-4 w-4" />Baixar Word (.docx)</a>
             <a href={`/api/reports/${r.id}/pdf`} className="btn-primary"><FileDown className="h-4 w-4" />Exportar PDF</a>
           </>
         }
@@ -48,16 +54,28 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           {r.status === "DRAFT" ? (
-            <ReportEditor report={r} feedback={r.feedback} />
+            <ReportEditor report={r} feedback={r.feedback} responsibles={editorResponsibles} />
           ) : (
             <article className="card space-y-6 p-5 sm:p-8">
               {([["Resumo dos dados", r.summary], ["Achados por exame", r.findings], ["Pontos de atenção", r.attention], ["Evolução no tempo", r.evolution], ["Conclusão", r.conclusion], ["Conduta Aelon", r.conduct || "—"]] as const).map(([h, t]) => (
                 <section key={h}>
                   <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-brand">{h}</h2>
-                  <p className="whitespace-pre-line text-[15px] leading-relaxed">{t}</p>
+                  <p className="whitespace-pre-line text-justify text-[15px] leading-normal">{t}</p>
                 </section>
               ))}
-              <p className="border-t border-line pt-4 text-xs text-muted">Relatório técnico revisado pelo profissional responsável. Não substitui a avaliação clínica.</p>
+              {responsibles.length > 0 && (
+                <section>
+                  <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-brand">{responsibles.length > 1 ? "Médicos responsáveis" : "Médico responsável"}</h2>
+                  <div className="grid gap-x-10 gap-y-8 pt-8 sm:grid-cols-2">
+                    {responsibles.map((p, i) => (
+                      <div key={i} className="border-t border-muted/60 pt-2 text-center">
+                        <p className="font-semibold">{p.name}</p>
+                        {p.crm && <p className="text-sm text-muted">{crmLabel(p.crm)}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </article>
           )}
 

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import clsx from "clsx";
-import { LayoutDashboard, Users, FileSearch, Bot, Settings2, UserCog, LogOut, Menu, X, Search, GraduationCap } from "lucide-react";
+import { LayoutDashboard, Users, FileSearch, Bot, Settings2, UserCog, LogOut, Menu, X, Search, GraduationCap, Palette } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { logout } from "@/app/login/actions";
 
@@ -18,6 +18,7 @@ const main = [
 const admin = [
   { href: "/admin/integracao", label: "Integração", icon: Settings2 },
   { href: "/admin/aprendizados", label: "Aprendizados", icon: GraduationCap },
+  { href: "/admin/personalizar", label: "Personalizar", icon: Palette },
   { href: "/admin/usuarios", label: "Usuários", icon: UserCog },
 ];
 
@@ -94,7 +95,7 @@ export function Sidebar({ user }: { user: NavUser }) {
 
       {/* Menu lateral fixo no computador */}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[250px] flex-col border-r border-line bg-surface px-3.5 py-6 lg:flex">
-        <div className="mb-8 px-2.5"><Logo /></div>
+        <div className="mb-8 flex justify-center px-2.5"><Logo /></div>
         <PatientSearch />
         <NavLinks user={user} />
         <UserBox user={user} />

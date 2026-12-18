@@ -4,6 +4,8 @@ import clsx from "clsx";
 import { CheckCircle2, Save, Star } from "lucide-react";
 import { saveReport, type ReportFormState } from "../actions";
 import { submitKeepingValues } from "@/lib/form";
+import { ResponsiblesField } from "@/components/responsibles-field";
+import type { Responsible } from "@/lib/responsibles";
 
 type R = { id: string; title: string; summary: string; findings: string; attention: string; evolution: string; conclusion: string; conduct: string };
 
@@ -40,7 +42,7 @@ function RatingInput({ defaultValue }: { defaultValue: number | null }) {
   );
 }
 
-export function ReportEditor({ report, feedback }: { report: R; feedback?: { rating: number | null; note: string } | null }) {
+export function ReportEditor({ report, feedback, responsibles }: { report: R; feedback?: { rating: number | null; note: string } | null; responsibles: Responsible[] }) {
   const [state, action, pending] = useActionState<ReportFormState, FormData>(saveReport, {});
   return (
     <form onSubmit={submitKeepingValues(action)} className="card p-5 sm:p-6">
@@ -54,9 +56,14 @@ export function ReportEditor({ report, feedback }: { report: R; feedback?: { rat
           <div key={s.name}>
             <label className="label">{s.label}</label>
             {s.hint && <p className="-mt-0.5 mb-1.5 text-xs text-muted">{s.hint}</p>}
-            <textarea name={s.name} rows={s.rows} defaultValue={report[s.name]} className="input leading-relaxed" />
+            <textarea name={s.name} rows={s.rows} defaultValue={report[s.name]} className="input text-justify leading-normal" />
           </div>
         ))}
+        <div>
+          <label className="label">Médicos responsáveis</label>
+          <p className="-mt-0.5 mb-1.5 text-xs text-muted">Nome e CRM de quem assina. Saem no fim do relatório, no PDF e no Word.</p>
+          <ResponsiblesField defaultValue={responsibles} />
+        </div>
       </div>
       <section className="mt-8 rounded-xl border border-dashed border-line-strong bg-brand/[0.03] p-4 sm:p-5">
         <h3 className="text-sm font-semibold text-ink">Avalie a análise da IA <span className="font-normal text-muted">(opcional, enviada ao finalizar)</span></h3>

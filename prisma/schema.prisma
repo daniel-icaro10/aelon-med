@@ -171,23 +171,25 @@ model AnalysisExam {
 }
 
 model Report {
-  id          String            @id @default(cuid())
-  analysisId  String            @unique
-  analysis    Analysis          @relation(fields: [analysisId], references: [id], onDelete: Cascade)
-  title       String
-  summary     String
-  findings    String
-  attention   String
-  evolution   String
-  conclusion  String
-  conduct     String            @default("") // "Conduta Aelon", escrita pelo profissional
-  status      ReportStatus      @default(DRAFT)
-  finalizedAt DateTime?
-  finalizedBy String?
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  versions    ReportVersion[]
-  feedback    AnalysisFeedback?
+  id           String            @id @default(cuid())
+  analysisId   String            @unique
+  analysis     Analysis          @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  title        String
+  summary      String
+  findings     String
+  attention    String
+  evolution    String
+  conclusion   String
+  conduct      String            @default("") // "Conduta Aelon", escrita pelo profissional
+  // Médicos responsáveis que assinam o relatório: [{ name, crm }]
+  responsibles Json              @default("[]")
+  status       ReportStatus      @default(DRAFT)
+  finalizedAt  DateTime?
+  finalizedBy  String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  versions     ReportVersion[]
+  feedback     AnalysisFeedback?
 }
 
 // Histórico do relatório: o rascunho da IA (AI) e cada versão salva (SAVED) ou finalizada (FINAL) pelo profissional.
